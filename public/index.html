@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fleet tracker</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/leaflet/leaflet.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Fleet tracker</h1>
+  <p id="mode"></p>
+  <p id="conn" role="status">Connecting…</p>
+</header>
+<main>
+  <section id="panel" aria-label="Trucks and alerts">
+    <div id="overview">
+      <div class="tabs">
+        <button id="tab-trucks" aria-pressed="true">Trucks</button>
+        <button id="tab-alerts" aria-pressed="false">Alerts</button>
+      </div>
+      <div id="trucks">
+        <input id="search" type="search" placeholder="Search plate, driver or city" aria-label="Search trucks">
+        <div id="filters"></div>
+        <ul id="list"></ul>
+        <p id="empty" hidden>No trucks match. Clear the search or choose All.</p>
+      </div>
+      <ul id="alerts" hidden></ul>
+    </div>
+    <div id="detail" hidden></div>
+  </section>
+  <div id="map" aria-label="Live map"></div>
+</main>
+<div id="toast" role="status" hidden></div>
+<script src="/leaflet/leaflet.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

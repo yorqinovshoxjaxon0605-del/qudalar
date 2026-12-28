@@ -1,0 +1,16 @@
+{
+  "name": "fleet-tracker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server.js",
+    "live": "MODE=live node server.js",
+    "test": "node --test",
+    "routes": "node scripts/fetch-routes.js"
+  },
+  "dependencies": {
+    "leaflet": "^1.9.4"
+  }
+}

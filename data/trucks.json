@@ -1,0 +1,12 @@
+[
+  { "id": "T01", "plate": "01 482 KBA", "model": "MAN TGX 18.440", "driver": "Aziz R.", "phone": "555-0101", "tankL": 800 },
+  { "id": "T02", "plate": "80 117 HCA", "model": "Volvo FH 460", "driver": "Bobur T.", "phone": "555-0102", "tankL": 900 },
+  { "id": "T03", "plate": "01 905 MDA", "model": "Isuzu Giga", "driver": "Dilshod K.", "phone": "555-0103", "tankL": 400 },
+  { "id": "T04", "plate": "40 263 GAA", "model": "Scania R450", "driver": "Eldor N.", "phone": "555-0104", "tankL": 700 },
+  { "id": "T05", "plate": "30 551 TBA", "model": "Isuzu Forward", "driver": "Farrukh S.", "phone": "555-0105", "tankL": 200 },
+  { "id": "T06", "plate": "75 038 RCA", "model": "DAF XF 480", "driver": "Husan M.", "phone": "555-0106", "tankL": 850 },
+  { "id": "T07", "plate": "85 744 LAA", "model": "KamAZ 5490", "driver": "Islom B.", "phone": "555-0107", "tankL": 600 },
+  { "id": "T08", "plate": "90 329 VBA", "model": "Mercedes Actros", "driver": "Jasur O.", "phone": "555-0108", "tankL": 750 },
+  { "id": "T09", "plate": "95 610 PDA", "model": "MAN TGS 33.400", "driver": "Kamol Y.", "phone": "555-0109", "tankL": 400 },
+  { "id": "T10", "plate": "50 876 ZAA", "model": "Shacman X3000", "driver": "Laziz U.", "phone": "555-0110", "tankL": 600 }
+]
