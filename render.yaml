@@ -1,9 +1,12 @@
 services:
   - type: web
-    name: fleet-tracker
+    name: qudalar
     runtime: node
     plan: free
     region: singapore
     buildCommand: npm ci
     startCommand: npm start
-    healthCheckPath: /api/trucks
+    healthCheckPath: /healthz
+    envVars:
+      - key: ADMIN_ID   # the first manager ID; typed in on Render, never stored here
+        sync: false

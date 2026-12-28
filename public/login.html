@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in to Qudalar</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="login">
+<main>
+  <div id="art" aria-hidden="true"></div>
+  <h1>Qudalar</h1>
+  <form id="login">
+    <label>Enter your ID <input id="key" autocomplete="username" autocapitalize="characters" spellcheck="false" placeholder="FT-XXXXX-XXXXX" maxlength="60" required autofocus></label>
+    <button class="main">Sign in</button>
+    <p id="login-msg" class="msg bad" role="alert"></p>
+  </form>
+  <p class="sub">No ID, or lost it? Ask your fleet manager for a new one.</p>
+</main>
+<script src="/trucks.js"></script>
+<script src="/login.js"></script>
+</body>
+</html>

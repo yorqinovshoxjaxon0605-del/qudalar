@@ -3,38 +3,119 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fleet tracker</title>
+<title>Qudalar</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/leaflet/leaflet.css">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header>
-  <h1>Fleet tracker</h1>
+  <h1>Qudalar</h1>
   <p id="mode"></p>
   <p id="conn" role="status">Connecting…</p>
+  <p id="who"></p>
+  <button id="sign-out">Sign out</button>
 </header>
 <main>
-  <section id="panel" aria-label="Trucks and alerts">
+  <nav id="nav" aria-label="Sections">
+    <button id="tab-trucks" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h11v10H2zM13 9h4l4 4v3h-8M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></svg>Trucks</button>
+    <button id="tab-drivers" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-5 4-7 8-7s8 2 8 7"/></svg>Drivers</button>
+    <button id="tab-alerts" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V10a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/></svg>Alerts</button>
+    <button id="tab-zones" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l7-4 9 6-3 11-11-2z"/></svg>Zones</button>
+    <button id="tab-reports" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V4M4 21h17M9 17v-6M13 17V7M17 17v-4"/></svg>Reports</button>
+    <button id="tab-service" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6a5 5 0 0 1-7 6l-7 8-3-3 8-7a5 5 0 0 1 6-7l-3 3 3 3z"/></svg>Service<b id="n-service" class="count" hidden></b></button>
+    <button id="tab-settings" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg>Settings</button>
+    <button id="tab-users" class="edit" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 10a5 5 0 1 0-4 4l2 2h3v3h3v2h3v-4zM8 8.5h.01"/></svg>Users</button>
+  </nav>
+  <section id="panel" aria-label="Details">
     <div id="overview">
-      <div class="tabs">
-        <button id="tab-trucks" aria-pressed="true">Trucks</button>
-        <button id="tab-alerts" aria-pressed="false">Alerts</button>
-      </div>
       <div id="trucks">
         <input id="search" type="search" placeholder="Search plate, driver or city" aria-label="Search trucks">
-        <div id="filters"></div>
+        <div id="filters" class="chips"></div>
         <ul id="list"></ul>
         <p id="empty" hidden>No trucks match. Clear the search or choose All.</p>
       </div>
-      <ul id="alerts" hidden></ul>
+      <div id="drivers" hidden>
+        <input id="driver-search" type="search" placeholder="Search driver name or truck number" aria-label="Search drivers">
+        <p id="driver-count" class="sub" role="status"></p>
+        <ul id="driver-list"></ul>
+        <p id="driver-empty" hidden>No drivers match. Check the spelling or clear the search.</p>
+      </div>
+      <div id="alerts" hidden>
+        <div id="alert-filters" class="chips"></div>
+        <ul id="alert-list"></ul>
+      </div>
+      <div id="zones" class="pad" hidden>
+        <h2>Zones</h2>
+        <p class="sub">Mark depots, customers or no-go areas on the map.</p>
+        <div class="acts edit"><button data-tool="circle">Add circle</button><button data-tool="polygon">Add area</button></div>
+        <form id="zone-form" hidden>
+          <label>Zone name <input id="zone-name" maxlength="60" required></label>
+          <div class="acts"><button class="main">Save zone</button><button type="button" id="zone-cancel">Cancel</button></div>
+        </form>
+        <p id="zone-msg" class="msg" role="status"></p>
+        <ul id="zone-list"></ul>
+      </div>
+      <div id="reports" class="pad" hidden>
+        <h2>Reports</h2>
+        <form id="report-form">
+          <label>Truck <select id="rp-truck"></select></label>
+          <label>Period <select id="rp-period"><option value="today">Today</option><option value="yesterday">Yesterday</option><option value="h24" selected>Last 24 hours</option><option value="d7">Last 7 days</option></select></label>
+          <button class="main">Show report</button>
+        </form>
+        <p id="report-msg" class="msg" role="status"></p>
+        <p class="sub">The last 7 days are kept. The safety score starts at 10; speeding costs 2 points and harsh driving 1 point per 100 km.</p>
+      </div>
+      <div id="service" class="pad" hidden>
+        <h2>Service</h2>
+        <form id="service-form" class="edit">
+          <label>Truck <select id="service-truck"></select></label>
+          <label>Work <input id="service-name" maxlength="60" placeholder="Oil change, tires, brakes" required></label>
+          <label>Repeat every (km) <input id="service-km" type="number" min="100" max="500000" value="40000" required></label>
+          <button class="main">Add service plan</button>
+        </form>
+        <p id="service-msg" class="msg" role="status"></p>
+        <ul id="service-list"></ul>
+      </div>
+      <div id="settings" class="pad" hidden>
+        <h2>Alert settings</h2>
+        <form id="settings-form">
+          <label>Speed limit (km/h) <input id="st-speed" type="number" min="20" max="200" required></label>
+          <label>Long stop after (minutes) <input id="st-stop" type="number" min="5" max="10080" required></label>
+          <label>Low fuel below (%) <input id="st-low" type="number" min="1" max="60" required></label>
+          <fieldset><legend>Show these alerts</legend><div id="notify"></div></fieldset>
+          <button class="main edit">Save settings</button>
+        </form>
+        <p id="settings-msg" class="msg" role="status"></p>
+      </div>
+      <div id="users" class="pad" hidden>
+        <h2>Users</h2>
+        <p class="sub">Everyone signs in with their own ID.</p>
+        <form id="user-form">
+          <label>Name <input id="user-name" maxlength="60" required></label>
+          <label>Access <select id="user-role"><option value="viewer">Viewer, can only look</option><option value="manager">Manager, can change everything</option></select></label>
+          <button class="main">Create ID</button>
+        </form>
+        <div id="user-key" hidden><p>ID for <b id="user-key-name"></b>. Copy it now; it is shown only once.</p><code id="user-key-id"></code> <button id="user-copy">Copy</button></div>
+        <p id="user-msg" class="msg" role="status"></p>
+        <ul id="user-list"></ul>
+      </div>
     </div>
     <div id="detail" hidden></div>
+    <div id="person" hidden></div>
   </section>
-  <div id="map" aria-label="Live map"></div>
+  <div id="stage">
+    <div id="map" aria-label="Live map"></div>
+    <div id="tools"><button data-tool="measure" aria-pressed="false">Measure distance</button><button data-tool="nearest" aria-pressed="false">Nearest trucks</button></div>
+    <div id="tool-box" hidden><span id="tool-info" role="status"></span><button id="tool-stop">Close</button></div>
+    <div id="report" aria-label="Report" hidden></div>
+  </div>
 </main>
 <div id="toast" role="status" hidden></div>
 <script src="/leaflet/leaflet.js"></script>
+<script src="/trucks.js"></script>
 <script src="/app.js"></script>
+<script src="/features.js"></script>
+<script src="/people.js"></script>
 </body>
 </html>

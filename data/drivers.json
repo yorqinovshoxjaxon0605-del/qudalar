@@ -1,0 +1,18 @@
+[
+  { "id": "D01", "name": "Aziz R.", "phone": "555-0101" },
+  { "id": "D02", "name": "Bobur T.", "phone": "555-0102" },
+  { "id": "D03", "name": "Dilshod K.", "phone": "555-0103" },
+  { "id": "D04", "name": "Eldor N.", "phone": "555-0104" },
+  { "id": "D05", "name": "Farrukh S.", "phone": "555-0105" },
+  { "id": "D06", "name": "Husan M.", "phone": "555-0106" },
+  { "id": "D07", "name": "Islom B.", "phone": "555-0107" },
+  { "id": "D08", "name": "Jasur O.", "phone": "555-0108" },
+  { "id": "D09", "name": "Kamol Y.", "phone": "555-0109" },
+  { "id": "D10", "name": "Laziz U.", "phone": "555-0110" },
+  { "id": "D11", "name": "Mansur A.", "phone": "555-0111" },
+  { "id": "D12", "name": "Nodir H.", "phone": "555-0112" },
+  { "id": "D13", "name": "Otabek J.", "phone": "555-0113" },
+  { "id": "D14", "name": "Rustam P.", "phone": "555-0114" },
+  { "id": "D15", "name": "Sardor V.", "phone": "555-0115" },
+  { "id": "D16", "name": "Timur Z.", "phone": "555-0116" }
+]

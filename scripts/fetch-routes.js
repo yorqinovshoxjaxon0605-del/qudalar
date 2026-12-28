@@ -3,19 +3,21 @@
 import { writeFile } from 'node:fs/promises';
 
 const C = {
-  Tashkent: [69.2797, 41.3111], Samarkand: [66.9749, 39.6542], Bukhara: [64.4286, 39.7747],
-  Andijan: [72.3442, 40.7821], Fergana: [71.7843, 40.3842], Namangan: [71.6726, 40.9983],
-  Jizzakh: [67.8422, 40.1158], Qarshi: [65.7891, 38.8606], Navoi: [65.3792, 40.0844],
-  Termez: [67.2783, 37.2242], Nukus: [59.6103, 42.4531], Urgench: [60.6333, 41.55],
+  'New York': [-74.006, 40.7128], 'Washington DC': [-77.0369, 38.9072], Chicago: [-87.6298, 41.8781],
+  'St. Louis': [-90.1994, 38.627], Dallas: [-96.797, 32.7767], Houston: [-95.3698, 29.7604],
+  Atlanta: [-84.388, 33.749], Nashville: [-86.7816, 36.1627], Miami: [-80.1918, 25.7617], Orlando: [-81.3792, 28.5383],
+  'Los Angeles': [-118.2437, 34.0522], Phoenix: [-112.074, 33.4484], Seattle: [-122.3321, 47.6062], Portland: [-122.6765, 45.5231],
+  Denver: [-104.9903, 39.7392], 'Salt Lake City': [-111.891, 40.7608], Minneapolis: [-93.265, 44.9778], Omaha: [-95.9345, 41.2565],
+  'San Francisco': [-122.4194, 37.7749], Reno: [-119.8138, 39.5296],
 };
 const pairs = [
-  ['Tashkent', 'Samarkand'], ['Bukhara', 'Tashkent'], ['Tashkent', 'Andijan'], ['Fergana', 'Tashkent'],
-  ['Samarkand', 'Qarshi'], ['Termez', 'Samarkand'], ['Navoi', 'Jizzakh'], ['Urgench', 'Bukhara'],
-  ['Nukus', 'Urgench'], ['Namangan', 'Tashkent'],
+  ['New York', 'Washington DC'], ['Chicago', 'St. Louis'], ['Dallas', 'Houston'], ['Atlanta', 'Nashville'],
+  ['Miami', 'Orlando'], ['Los Angeles', 'Phoenix'], ['Seattle', 'Portland'], ['Denver', 'Salt Lake City'],
+  ['Minneapolis', 'Omaha'], ['San Francisco', 'Reno'],
 ];
-// Drops points that sit within ~40 m of a straight line, so the file stays small
+// Drops points that sit within ~10 m of a straight line, so the file stays small
 // but trucks still follow the road when you zoom in.
-function simplify(pts, tol = 0.0004) {
+function simplify(pts, tol = 0.0001) {
   const keep = new Set([0, pts.length - 1]);
   const stack = [[0, pts.length - 1]];
   while (stack.length) {
