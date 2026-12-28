@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { Fleet } from './lib/fleet.js';
 import { Prices } from './lib/prices.js';
 import { quote } from './lib/charge.js';
-import { DEFAULTS, Store, emptyState, checkZone, checkService, checkSettings } from './lib/store.js';
+import { DEFAULTS, Store, emptyState, checkZone, checkService, checkSettings, checkTruck, checkDriver } from './lib/store.js';
 import { Db } from './lib/db.js';
 import { Access, emptyAccess } from './lib/access.js';
 import { Simulator, STEP } from './lib/simulator.js';
@@ -19,8 +19,10 @@ const KEY = process.env.DEVICE_KEY;           // secret the trackers must send i
 if (LIVE && !KEY) { console.error('Set DEVICE_KEY before starting in live mode.'); process.exit(1); }
 
 const json = async (f) => JSON.parse(await readFile(join(root, 'data', f), 'utf8'));
-const trucks = await json('trucks.json');
-const drivers = await json('drivers.json');
+// The first lists of trucks and drivers. After the first start they are kept with the other data and changed in the page.
+// In the demo they are marked, so they can be told apart from real ones and removed together.
+const trucks = (await json('trucks.json')).map((t, i) => (LIVE ? t : { ...t, demo: i + 1 }));
+const drivers = (await json('drivers.json')).map((d) => (LIVE ? d : { ...d, demo: true }));
 const routes = await json('routes.json');
 const places = [...new Map(routes.flatMap((r) => [[r.from, r.points[0]], [r.to, r.points.at(-1)]]))].map(([name, at]) => ({ name, at }));
 
@@ -44,12 +46,17 @@ const store = db ? await db.fleetState(MODE, seedState, emptyState) : await Stor
 store.state.settings = { ...DEFAULTS, ...store.state.settings };
 const prices = new Prices(store.state.prices);
 let sim = null;
-if (!LIVE && !db) { store.state.shifts = []; store.state.assigned = {}; } // without a database the demo makes up its last 7 days again at every start
+store.state.trucks ??= trucks; store.state.drivers ??= drivers; store.state.gone ??= { trucks: [], drivers: [] };
+{ // Forget turns of trucks nobody knows. Without a database the demo also makes up its last 7 days again at every start.
+  const s = store.state, known = new Map([...s.trucks, ...s.gone.trucks].map((t) => [t.id, t])), again = (id) => !LIVE && !db && known.get(id)?.demo;
+  s.shifts = s.shifts.filter((x) => known.has(x.truckId) && !again(x.truckId));
+  for (const id of Object.keys(s.assigned)) if (again(id)) delete s.assigned[id];
+}
 
 const access = new Access(db ? await db.document('access', emptyAccess) : await Store.open(process.env.ACCESS_FILE || join(root, 'data', 'access.json'), emptyAccess, emptyAccess));
 const firstId = await access.firstManager(process.env.ADMIN_ID, process.env.GUEST_ID);
 if (firstId && !process.env.ADMIN_ID) console.log(`\nYour manager ID is ${firstId}\nWrite it down: it is shown only once.\n`);
-const fleet = new Fleet(trucks, { drivers, state: store.state, now: () => (sim ? sim.time : Date.now()) });
+const fleet = new Fleet(store.state.trucks, { drivers: store.state.drivers, state: store.state, now: () => (sim ? sim.time : Date.now()) });
 
 if (db || LIVE) fleet.restore(db ? await db.loadPast(MODE, Date.now() - 7 * 86_400_000) : {});
 
@@ -66,13 +73,20 @@ async function persist() {
 }
 
 const clients = new Map(); // open live connections and the user behind each
-const frame = () => `data: ${JSON.stringify({ ...fleet.snapshot(), demo: !!sim, diesel: prices.at(Date.now()), storage })}\n\n`;
-const broadcast = () => { const f = frame(); for (const c of clients.keys()) c.write(f); };
+// Phone numbers are only for managers.
+const hide = (x) => ({ ...x, phone: 'Hidden' });
+const view = (role) => {
+  const s = { ...fleet.snapshot(), demo: !!sim?.sims.length, sample: [...store.state.trucks, ...store.state.drivers].some((x) => x.demo), diesel: prices.at(Date.now()), storage };
+  return role === 'manager' ? s : { ...s, trucks: s.trucks.map(hide), drivers: s.drivers.map(hide), gone: { ...s.gone, drivers: s.gone.drivers.map(hide) } };
+};
+const frame = (role) => `data: ${JSON.stringify(view(role))}\n\n`;
+const broadcast = () => { const f = {}; for (const [c, u] of clients) c.write(f[u.role] ??= frame(u.role)); };
 
 if (!LIVE) {
   const now = Date.now();
-  sim = new Simulator(trucks, routes, { drivers, start: now - 7 * 24 * 3_600_000 });
+  sim = new Simulator(store.state.trucks.filter((t) => t.demo), routes, { drivers: store.state.drivers.filter((d) => d.demo), start: now - 7 * 24 * 3_600_000 });
   if (db && store.state.sim) sim.load(store.state.sim, now);
+  sim.busy = (id) => [...fleet.trucks.values()].some((t) => t.driverId === id && !t.info.demo);
   // Brings the trucks up to the real time. The first call fills the last 7 days so charts and reports
   // are not empty; it also catches up after the computer has been asleep.
   const catchUp = () => {
@@ -86,9 +100,9 @@ if (!LIVE) {
 
 // The demo fills in most past drops, so there is something to look at. The newest two wait for you.
 function demoChecks() {
-  const now = Date.now(), closed = store.state.shifts.filter((s) => s.to !== null).sort((a, b) => b.to - a.to);
+  const now = Date.now(), closed = store.state.shifts.filter((s) => s.to !== null && fleet.truckInfo(s.truckId)?.demo).sort((a, b) => b.to - a.to);
   for (const s of closed.filter((x) => !x.check).slice(2)) {
-    const t = fleet.trucks.get(s.truckId).info;
+    const t = fleet.truckInfo(s.truckId);
     const q = quote(s, t, { dieselPct: Math.round((s.fuelTo / t.tankL) * 100), defPct: Math.round(s.defTo) }, prices.at(s.to), store.state.settings);
     if (typeof q !== 'string') s.check = { ...q, at: s.to, by: 'Demo', charged: null };
   }
@@ -158,6 +172,35 @@ async function editUsers(method, path, req, me) {
   if (id === me.id) return [400, { error: 'You cannot remove yourself.' }];
   await access.remove(id); drop(id);
   return [200, { ok: true }];
+}
+
+// Trucks and drivers. Answers like edit() below.
+async function editFleet(method, path, req) {
+  const [, kind, id] = path.match(/^\/api\/(trucks|drivers)(?:\/(\w+))?$/) ?? [];
+  if (!kind) return null;
+  const s = store.state, isTruck = kind === 'trucks', done = async (code, out) => { await persist(); broadcast(); return [code, out]; };
+  if (id && !fleet[kind].has(id)) return [404, { error: isTruck ? 'This truck was not found.' : 'This driver was not found.' }];
+  if (method === 'DELETE') {
+    if (!id) return [405, { error: 'method not allowed' }];
+    if (isTruck) {
+      const t = fleet.trucks.get(id);
+      if (t.driverId && !t.info.demo) return [409, { error: `${fleet.driverName(t.driverId)} still has this truck. Drop it first.` }];
+      fleet.removeTruck(id); sim?.remove(id);
+    } else {
+      const d = fleet.snapshot().drivers.find((x) => x.id === id);
+      if (d.truckId) return [409, { error: `${d.name} still has a truck. Drop it first.` }];
+      if (d.due > 0 && !d.demo) return [409, { error: `${d.name} still has $${d.due.toFixed(2)} to be charged. Tick it as charged first.` }];
+      fleet.removeDriver(id); sim?.removeDriver(id);
+    }
+    return done(200, { ok: true });
+  }
+  if (method !== 'POST') return null;
+  const clean = (isTruck ? checkTruck : checkDriver)(await body(req).catch(() => null), s[kind], id);
+  if (typeof clean === 'string') return [400, { error: clean }];
+  if (id) return done(200, isTruck ? fleet.changeTruck(id, clean) : fleet.changeDriver(id, clean));
+  if (s[kind].length >= 1000) return [400, { error: 'too many; remove some first' }];
+  const x = { id: `${isTruck ? 't' : 'd'}${s.nextId++}`, ...clean };
+  return done(201, isTruck ? fleet.addTruck(x) : fleet.addDriver(x));
 }
 
 // Zones, services and settings. Answers with [status, body], or null when the address is not one of these.
@@ -230,11 +273,13 @@ http.createServer(async (req, res) => {
     if (req.method === 'POST') {
       const dr = path.match(/^\/api\/trucks\/([^/]+)\/driver$/);
       if (dr) {
-        const { driverId } = (await body(req).catch(() => null)) ?? {};
+        const { driverId, dieselPct, defPct } = (await body(req).catch(() => null)) ?? {}, pct = (v) => typeof v === 'number' && v >= 0 && v <= 100;
         if (!fleet.trucks.has(dr[1])) return reply(res, 404, { error: 'unknown truck' });
         if (driverId !== null && !fleet.drivers.has(driverId)) return reply(res, 400, { error: 'unknown driver' });
+        const t = fleet.trucks.get(dr[1]);
+        if (driverId && driverId !== t.driverId && !t.last && !(pct(dieselPct) && pct(defPct))) return reply(res, 400, { error: 'This truck has no GPS yet. Enter the diesel and DEF levels at pick-up, from 0 to 100 percent.' });
         sim?.assign(dr[1], driverId);
-        fleet.setDriver(dr[1], driverId);
+        fleet.setDriver(dr[1], driverId, { dieselPct, defPct });
         await persist(); broadcast();
         return reply(res, 200, { ok: true });
       }
@@ -247,10 +292,11 @@ http.createServer(async (req, res) => {
           s.check.charged = b.charged === true ? stamp : null;
         } else {
           if (s.check?.charged) return reply(res, 409, { error: 'This turn is already charged. Remove the tick before changing it.' });
-          const q = quote(s, fleet.trucks.get(s.truckId).info, b, prices.at(s.to ?? Date.now()), store.state.settings);
+          const q = quote(s, fleet.truckInfo(s.truckId), b, prices.at(s.to ?? Date.now()), store.state.settings);
           if (typeof q === 'string') return reply(res, 400, { error: q });
           if (b.preview) return reply(res, 200, q);
           if (s.to === null) { sim?.assign(s.truckId, null); fleet.setDriver(s.truckId, null); } // entering the levels also drops the truck
+          fleet.typedLevels(s, b.dieselPct, b.defPct);
           s.check = { ...q, ...stamp, charged: null };
         }
         await persist(); broadcast();
@@ -258,19 +304,26 @@ http.createServer(async (req, res) => {
       }
       if (path === '/api/demo/steal' && sim) {
         const { truckId } = await body(req).catch(() => ({}));
-        if (!fleet.trucks.has(truckId)) return reply(res, 400, { error: 'unknown truckId' });
+        if (!fleet.trucks.get(truckId)?.info.demo) return reply(res, 400, { error: 'unknown truckId' });
         sim.steal(truckId);
         return reply(res, 202, { ok: true });
       }
-      const r = await edit('POST', path, req);
+      if (path === '/api/demo/clear') {
+        const ids = fleet.clearDemo();
+        if (sim) { for (const id of ids) sim.remove(id); sim.drivers = []; }
+        await db?.forgetTrucks(MODE, ids);
+        await persist(); broadcast();
+        return reply(res, 200, { ok: true });
+      }
+      const r = await editFleet('POST', path, req) ?? await edit('POST', path, req);
       return r ? reply(res, ...r) : reply(res, 404, { error: 'not found' });
     }
-    if (req.method === 'DELETE') { const r = await edit('DELETE', path, req); if (r) return reply(res, ...r); }
+    if (req.method === 'DELETE') { const r = await editFleet('DELETE', path, req) ?? await edit('DELETE', path, req); if (r) return reply(res, ...r); }
     if (req.method !== 'GET') return reply(res, 405, { error: 'method not allowed' });
     if (path === '/api/me') return reply(res, 200, me);
     if (path === '/api/users') return reply(res, 200, access.list());
     if (path === '/api/shifts') return reply(res, 200, fleet.shifts({ truckId: url.searchParams.get('truck'), driverId: url.searchParams.get('driver') }));
-    if (path === '/api/trucks') return reply(res, 200, fleet.snapshot());
+    if (path === '/api/trucks') return reply(res, 200, view(me.role));
     const h = path.match(/^\/api\/trucks\/([^/]+)\/history$/);
     if (h) { const list = fleet.history(h[1], time('from'), time('to')); return list ? reply(res, 200, list) : reply(res, 404, { error: 'unknown truck' }); }
     if (path === '/api/places') return reply(res, 200, places);
@@ -278,12 +331,12 @@ http.createServer(async (req, res) => {
       const id = url.searchParams.get('truck'), from = time('from', 0), to = time('to', Infinity);
       if (id !== 'all' && !fleet.trucks.has(id)) return reply(res, 400, { error: 'unknown truck' });
       if (id !== 'all') return reply(res, 200, [fleet.report(id, from, to)]);
-      return reply(res, 200, trucks.map((t) => ({ truckId: t.id, total: fleet.report(t.id, from, to).total })));
+      return reply(res, 200, [...fleet.trucks.keys()].map((truckId) => ({ truckId, total: fleet.report(truckId, from, to).total })));
     }
     if (path === '/api/stream') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
-      res.write(frame());
-      clients.set(res, { id: me.id, session: cookie(req) });
+      res.write(frame(me.role));
+      clients.set(res, { id: me.id, role: me.role, session: cookie(req) });
       return req.on('close', () => clients.delete(res));
     }
     if (path.startsWith('/leaflet/')) return file(res, join(root, 'node_modules/leaflet/dist'), path.slice(9));

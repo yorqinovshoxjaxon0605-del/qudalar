@@ -3,7 +3,8 @@
 const day = (ts) => new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 const kmText = (km) => (km < 10 ? `${km.toFixed(1)} km` : `${Math.round(km).toLocaleString('en-US')} km`);
 const hours = (ms) => { const m = Math.round(ms / 60_000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`; };
-const plateOf = (id) => state.trucks.find((t) => t.id === id)?.plate ?? id;
+const truckOf = (id) => state.trucks.find((t) => t.id === id) ?? state.gone.trucks.find((t) => t.id === id); // also trucks that were removed
+const plateOf = (id) => truckOf(id)?.plate ?? id;
 const distKm = (a, b) => map.distance(a, b) / 1000;
 
 async function api(method, path, data) {
@@ -19,6 +20,7 @@ let places = [];
 api('GET', '/api/places').then((p) => { places = p; }).catch(() => {});
 // "Dallas yard", "Dallas" or "38 km from Dallas"
 function placeName(at) {
+  if (!at) return ''; // no GPS
   const z = state.zones.find((q) => q.type === 'circle' && distKm(q.center, at) * 1000 <= q.radiusM);
   if (z) return z.name;
   let best = null;
@@ -192,7 +194,7 @@ async function runReport(truck = $('rp-truck').value) {
   } catch (err) { say('report-msg', err.message, true); }
 }
 function drawReport() {
-  const { rows, truck, from, to } = report, info = (id) => state.trucks.find((t) => t.id === id);
+  const { rows, truck, from, to } = report, info = truckOf;
   const tables = [];
   if (truck === 'all') {
     tables.push({ title: 'All trucks', head: ['Truck', 'Driver now', 'Tank, gal', ...COLS.map((c) => c[0])], ids: rows.map((r) => r.truckId),
@@ -310,14 +312,18 @@ function onTab() {
   if (tab === 'reports' && !report) runReport('all');
   layout();
 }
-let filled = false;
+let optionKey = null;
 function drawExtra() {
-  if (!filled) {
-    filled = true;
-    const options = state.trucks.map((t) => `<option value="${esc(t.id)}">${esc(t.plate)}, ${esc(t.model)}</option>`).join('');
-    $('service-truck').innerHTML = options;
-    $('rp-truck').innerHTML = `<option value="all">All trucks</option>${options}`;
+  const options = state.trucks.map((t) => `<option value="${esc(t.id)}">${esc(t.plate)}${t.model ? `, ${esc(t.model)}` : ''}</option>`).join('');
+  if (options !== optionKey) {
+    optionKey = options;
+    for (const [id, first] of [['service-truck', ''], ['rp-truck', '<option value="all">All trucks</option>']]) {
+      const was = $(id).value;
+      $(id).innerHTML = first + options;
+      if (state.trucks.some((t) => t.id === was)) $(id).value = was;
+    }
   }
+  $('sample').hidden = !state.sample;
   drawZones(); drawService(); drawPeople(); drawPay();
   if (tool === 'nearest' && pts.length) drawSketch();
 }

@@ -14,8 +14,7 @@ To choose the first ID yourself (needed on hosts that wipe the disk), set `ADMIN
 
 ## Where things are
 
-- `data/trucks.json`: the trucks and tank sizes in litres (sample data); the page shows US gallons
-- `data/drivers.json`: the drivers (sample data); `type` is `semi` or `box`, `color` is the cab colour
+- `data/trucks.json`, `data/drivers.json`: the lists for the very first start only (tank sizes in litres; the page shows US gallons). After that managers add, change and remove trucks and drivers in the page
 - `lib/fleet.js`: latest state and alert rules (fixed limits are at the top, in `RULES`; the rest are on the Settings page)
 - `lib/simulator.js`: the pretend trucks
 - `public/trucks.js`: the truck drawings

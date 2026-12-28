@@ -1,5 +1,5 @@
 // Drawings of the trucks: topView() for the map, sideView() for the list and details.
-// "type" (semi or box) and "color" for each truck come from data/trucks.json.
+// "type" (semi or box) and "color" for each truck are chosen when the truck is added.
 const cabColor = (t) => (/^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#1b7f6e');
 
 // Shading shared by every drawing.

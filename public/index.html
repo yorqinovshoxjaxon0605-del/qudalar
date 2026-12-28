@@ -34,15 +34,17 @@
       <div id="trucks">
         <input id="search" type="search" placeholder="Search plate, driver or city" aria-label="Search trucks">
         <div id="filters" class="chips"></div>
+        <button id="add-truck" class="add edit">+ Add truck</button>
         <ul id="list"></ul>
-        <p id="empty" hidden>No trucks match. Clear the search or choose All.</p>
+        <p id="empty" hidden>No trucks to show.</p>
       </div>
       <div id="drivers" hidden>
         <input id="driver-search" type="search" placeholder="Search driver name or truck number" aria-label="Search drivers">
         <div id="pay-filters" class="chips"></div>
         <p id="driver-count" class="sub" role="status"></p>
+        <button id="add-driver" class="add edit">+ Add driver</button>
         <ul id="driver-list"></ul>
-        <p id="driver-empty" hidden>No drivers match. Check the spelling or clear the search.</p>
+        <p id="driver-empty" hidden>No drivers to show.</p>
       </div>
       <div id="alerts" hidden>
         <div id="alert-filters" class="chips"></div>
@@ -93,6 +95,8 @@
           <button class="main edit">Save settings</button>
         </form>
         <p id="settings-msg" class="msg" role="status"></p>
+        <div id="sample" class="edit" hidden><h3>Sample data</h3><p class="sub">The site started with made-up trucks and drivers. Remove them all when you are ready to use your own.</p>
+          <button id="clear-demo" class="steal">Remove all sample data</button></div>
       </div>
       <div id="users" class="pad" hidden>
         <h2>Users</h2>
@@ -117,6 +121,7 @@
     <div id="report" aria-label="Report" hidden></div>
   </div>
 </main>
+<dialog id="editor"></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="/leaflet/leaflet.js"></script>
 <script src="/trucks.js"></script>
@@ -124,5 +129,6 @@
 <script src="/features.js"></script>
 <script src="/people.js"></script>
 <script src="/charges.js"></script>
+<script src="/fleet.js"></script>
 </body>
 </html>

@@ -5,13 +5,13 @@ const clock = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', min
 const clockSec = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 const pctOf = (t) => (t.last ? (t.last.fuelL / t.tankL) * 100 : 0);
 const routeOf = (t) => (t.route ? `${t.route.from} → ${t.route.to}` : 'No route');
-const STATUS = { moving: 'Moving', stopped: 'Stopped', offline: 'Offline', nodata: 'No data yet' };
+const STATUS = { moving: 'Moving', stopped: 'Stopped', offline: 'Offline', nodata: 'No GPS yet' };
 // The server works in litres; the page shows US gallons.
 const toGal = (l) => l / 3.785412;
 const gal = (l) => `${Math.round(toGal(l)).toLocaleString('en-US')} gal`;
 const L_PER_100KM = 33; // used only for the rough range estimate
 
-let state = { trucks: [], alerts: [], zones: [], services: [], drivers: [], now: 0 };
+let state = { gone: { trucks: [], drivers: [] }, trucks: [], alerts: [], zones: [], services: [], drivers: [], now: 0 };
 let filter = 'all', selected = null, hist = [], lastAlert = null, tab = 'trucks', follow = false;
 
 /* ---------- map: to switch to Yandex or Kakao, this is the part to replace ---------- */
@@ -29,6 +29,14 @@ map.on('dragstart', () => { follow = false; }); // let the user look around; cho
 const sizeTrucks = () => { const z = map.getZoom(); map.getContainer().style.setProperty('--tk', `${z < 7 ? 52 : z < 12 ? 64 : 92}px`); map.getContainer().classList.toggle('far', z < 8); };
 map.on('zoomend', sizeTrucks); sizeTrucks();
 
+// Rows and markers are drawn once and then updated. When a truck or driver is changed or removed, they are drawn again.
+const looks = (x) => [x.plate, x.model, x.tankL, x.defL, x.type, x.color, x.name, x.phone].join('|');
+function dropOld() {
+  for (const [map, list, away] of [[rows, state.trucks, (r) => r.li.remove()], [driverRows, state.drivers, (r) => r.li.remove()], [markers, state.trucks, (m) => m.remove()]]) {
+    const now = new Map(list.map((x) => [x.id, looks(x)]));
+    for (const [id, r] of map) if (r.looks !== now.get(id)) { away(r); map.delete(id); }
+  }
+}
 function drawMarker(t) {
   if (!t.last) return;
   let m = markers.get(t.id);
@@ -37,6 +45,7 @@ function drawMarker(t) {
       title: t.plate, alt: t.plate,
       icon: L.divIcon({ className: 'mk', iconSize: [36, 36], html: `<svg viewBox="-50 -50 100 100">${topView(t)}</svg><span><b class="st"></b>${esc(t.plate)}</span>` }),
     }).addTo(map).on('click', (e) => (tool ? toolClick(e.latlng) : select(t.id)));
+    m.looks = looks(t);
     markers.set(t.id, m);
   }
   m.setLatLng([t.last.lat, t.last.lon]);
@@ -76,8 +85,9 @@ function drawList() {
         <div class="mid"><div><div class="sub route"></div><div class="sub who"></div><div class="sub">Diesel tank ${gal(t.tankL)}, DEF ${gal(t.defL)}</div></div>${sideView(t)}</div>
         <div class="fuel"><div class="bar"><i></i></div><b></b></div></button>`;
       li.firstChild.onclick = () => select(t.id);
-      $('list').append(li);
-      r = { li, st: li.querySelector('.st'), route: li.querySelector('.route'), who: li.querySelector('.who'), bar: li.querySelector('i'), txt: li.querySelector('b') };
+      const after = state.trucks.slice(state.trucks.indexOf(t) + 1).map((x) => rows.get(x.id)?.li).find(Boolean);
+      $('list').insertBefore(li, after ?? null);
+      r = { li, st: li.querySelector('.st'), route: li.querySelector('.route'), who: li.querySelector('.who'), bar: li.querySelector('i'), txt: li.querySelector('b'), looks: looks(t) };
       rows.set(t.id, r);
     }
     const hit = FILTERS[filter][1](t) && matches(`${t.plate} ${t.driver} ${t.model} ${routeOf(t)}`, t.plate, q);
@@ -86,7 +96,7 @@ function drawList() {
     r.li.classList.toggle('low', t.low);
     r.st.className = `st ${t.status}`;
     set(r.st, t.status === 'moving' ? `${Math.round(t.last.speed)} km/h` : STATUS[t.status]);
-    set(r.route, routeOf(t)); set(r.who, `${t.driver}, ${t.model}`);
+    set(r.route, routeOf(t)); set(r.who, [t.driver, t.model].filter(Boolean).join(', '));
     r.bar.style.width = `${pctOf(t)}%`;
     set(r.txt, `${t.last ? Math.round(toGal(t.last.fuelL)) : '–'} / ${gal(t.tankL)}`);
   }
@@ -100,15 +110,16 @@ $('driver-search').oninput = () => drawDrivers();
 function drawDrivers() {
   const q = $('driver-search').value.trim().toLowerCase();
   let shown = 0;
-  for (const d of [...state.drivers].sort((a, b) => a.name.localeCompare(b.name))) {
+  const sorted = [...state.drivers].sort((a, b) => a.name.localeCompare(b.name));
+  for (const [i, d] of sorted.entries()) {
     let r = driverRows.get(d.id);
     if (!r) {
       const li = document.createElement('li');
       li.innerHTML = `<button><div class="top"><span class="plate">${esc(d.name)}</span><span class="st"></span></div>
-        <div class="in"></div><div class="sub">Phone ${esc(d.phone)}</div><div class="score"></div><div class="pays"></div></button>`;
+        <div class="in"></div><div class="sub">Phone ${esc(d.phone || 'not entered')}</div><div class="score"></div><div class="pays"></div></button>`;
       li.firstChild.onclick = () => openPerson(d.id);
-      $('driver-list').append(li);
-      r = { li, st: li.querySelector('.st'), truck: li.querySelector('.in'), score: li.querySelector('.score'), pay: li.querySelector('.pays') };
+      $('driver-list').insertBefore(li, sorted.slice(i + 1).map((x) => driverRows.get(x.id)?.li).find(Boolean) ?? null);
+      r = { li, st: li.querySelector('.st'), truck: li.querySelector('.in'), score: li.querySelector('.score'), pay: li.querySelector('.pays'), looks: looks(d) };
       driverRows.set(d.id, r);
     }
     const t = state.trucks.find((x) => x.id === d.truckId), hit = matches(`${d.name} ${t?.plate ?? ''}`, t?.plate ?? '', q) && (payFilter === 'all' || payKind(d) === payFilter);
@@ -152,7 +163,7 @@ function drawAlerts() {
   $('alert-list').innerHTML = state.alerts.filter((a) => ALERT_FILTERS[alertFilter][1]?.includes(a.type) ?? true).map((a) => {
     const [k, d] = alertText(a), t = state.trucks.find((x) => x.id === a.truckId);
     return `<li><button class="${a.type}" data-id="${esc(a.truckId)}"><div class="top"><span class="kind">${k}</span><span class="sub">${clock(a.ts)}</span></div>
-      <div>${esc(t.plate)}: ${esc(d)}</div></button></li>`;
+      <div>${esc(t?.plate)}: ${esc(d)}</div></button></li>`;
   }).join('') || '<li class="none">No alerts of this kind.</li>';
   const top = state.alerts[0]?.id ?? 0;
   if (lastAlert !== null) {
@@ -163,7 +174,7 @@ function drawAlerts() {
 }
 $('alert-list').onclick = (e) => { const b = e.target.closest('button'); if (b) select(b.dataset.id); };
 let toastTimer;
-function toast(msg) { set($('toast'), msg); $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 8000); }
+function toast(msg) { set($('toast'), msg); $('toast').hidden = false; $('toast').classList.remove('ok'); clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 8000); }
 const BACK = { trucks: 'All trucks', drivers: 'All drivers', alerts: 'All alerts', zones: 'All zones', reports: 'Back to the report', service: 'Back to service', settings: 'Back to settings', users: 'Back to users' };
 const TABS = Object.keys(BACK);
 for (const n of TABS) $(`tab-${n}`).onclick = () => {
@@ -184,30 +195,33 @@ async function select(id) {
   $('detail').innerHTML = `<button class="back" id="back">← ${BACK[tab]}</button>
     <div class="top"><h2>${esc(t.plate)}</h2><span class="st" id="d-st"></span></div><div class="sub" id="d-route"></div>
     ${sideView(t)}
-    <svg class="tank" viewBox="0 0 360 120" role="img" aria-label="Fuel tank level">
+    ${t.last ? `<svg class="tank" viewBox="0 0 360 120" role="img" aria-label="Fuel tank level">
       <defs><clipPath id="tc"><rect x="6" y="14" width="348" height="98" rx="26"/></clipPath>
       <linearGradient id="sh" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".45"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient></defs>
       <rect x="282" y="3" width="36" height="14" rx="3" fill="#56645f"/>
       <g clip-path="url(#tc)"><rect width="360" height="120" fill="#dfe6e3"/><rect id="d-fill" width="360" height="98" y="112"/><rect width="360" height="120" fill="url(#sh)"/></g>
       <rect x="6" y="14" width="348" height="98" rx="26" fill="none" stroke="#56645f" stroke-width="3"/>
-      <path d="M90 14v98M270 14v98" stroke="#56645f" stroke-width="5" opacity=".55"/></svg>
-    <div class="big"><span id="d-l"></span> <small>of ${gal(t.tankL)}, <span id="d-p"></span></small></div>
-    ${peopleHtml()}
-    <h3>Truck details</h3>
-    <dl><div><dt>Diesel tank capacity</dt><dd>${gal(t.tankL)}</dd></div><div><dt>DEF tank capacity</dt><dd>${gal(t.defL)}</dd></div><div><dt>DEF level</dt><dd id="d-def"></dd></div><div><dt>Model</dt><dd>${esc(t.model)}</dd></div><div><dt>Speed</dt><dd id="d-sp"></dd></div><div><dt>Range left (rough)</dt><dd id="d-r"></dd></div>
+      <path d="M90 14v98M270 14v98" stroke="#56645f" stroke-width="5" opacity=".55"/></svg>` : '<p class="gap">No GPS tracker is connected to this truck. You can still hand it to drivers and charge them for fuel.</p>'}
+    <div class="big"${t.last ? '' : ' hidden'}><span id="d-l"></span> <small>of ${gal(t.tankL)}, <span id="d-p"></span></small></div>
+    ${peopleHtml(t)}
+    <h3>Truck details</h3>${isManager() ? '<div class="acts"><button id="edit-truck">Change or remove truck</button></div>' : ''}
+    <dl><div><dt>Diesel tank capacity</dt><dd>${gal(t.tankL)}</dd></div><div><dt>DEF tank capacity</dt><dd>${gal(t.defL)}</dd></div><div><dt>DEF level</dt><dd id="d-def"></dd></div><div><dt>Model</dt><dd>${esc(t.model || '–')}</dd></div><div><dt>Speed</dt><dd id="d-sp"></dd></div><div><dt>Range left (rough)</dt><dd id="d-r"></dd></div>
       <div><dt>Driver</dt><dd id="d-dr"></dd></div><div><dt>Phone</dt><dd id="d-ph"></dd></div>
       <div><dt>Last signal</dt><dd id="d-t"></dd></div>
       <div><dt>Odometer</dt><dd id="d-o"></dd></div><div><dt>Truck safety score (7 days)</dt><dd id="d-s"></dd></div></dl>
-    ${replayHtml()}
+    ${!t.last ? '' : `${replayHtml()}
     <h3>Fuel in the last 12 hours (gallons)</h3><div id="chart"><svg id="plot" role="img" aria-label="Fuel level over the last 12 hours"></svg><div id="tip" hidden></div></div>
-    <details id="tbl"><summary>Show as table</summary><table><thead><tr><th>Time</th><th>Fuel</th><th>Speed</th></tr></thead><tbody id="d-rows"></tbody></table></details>
-    ${state.demo && isManager() ? '<button class="steal" id="steal">Simulate fuel theft on this truck</button>' : ''}`;
+    <details id="tbl"><summary>Show as table</summary><table><thead><tr><th>Time</th><th>Fuel</th><th>Speed</th></tr></thead><tbody id="d-rows"></tbody></table></details>`}
+    ${t.demo && isManager() ? '<button class="steal" id="steal">Simulate fuel theft on this truck</button>' : ''}`;
   $('panel').scrollTop = 0;
   $('back').onclick = close;
-  wireReplay(); wirePeople(); loadPeople(); layout();
-  $('tbl').ontoggle = drawTable;
-  $('plot').onpointermove = (e) => { hover = e.offsetX; drawChart(); };
-  $('plot').onpointerleave = () => { hover = null; drawChart(); };
+  if (t.last) wireReplay();
+  wirePeople(); loadPeople(); layout();
+  if (t.last) {
+    $('tbl').ontoggle = drawTable;
+    $('plot').onpointermove = (e) => { hover = e.offsetX; drawChart(); };
+    $('plot').onpointerleave = () => { hover = null; drawChart(); };
+  }
   if ($('steal')) $('steal').onclick = async (e) => {
     const b = e.target;
     b.disabled = true;
@@ -228,7 +242,7 @@ function close() {
   layout(); draw(); map.fitBounds(HOME);
   rows.get(id)?.li.firstChild.focus();
 }
-addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (tool) setTool(null); else if (person) closePerson(); else if (selected) close(); });
+addEventListener('keydown', (e) => { if (e.key !== 'Escape' || $('editor').open) return; if (tool) setTool(null); else if (person) closePerson(); else if (selected) close(); });
 
 async function loadHistory() {
   const id = selected;
@@ -243,12 +257,13 @@ function drawDetail() {
   $('detail').classList.toggle('low', t.low);
   $('d-st').className = `st ${t.status}`;
   set($('d-def'), t.last?.defPct == null ? 'No sensor' : `${Math.round(t.last.defPct)}%`);
-  set($('d-dr'), t.driver); set($('d-ph'), t.phone);
+  set($('d-dr'), t.driver); set($('d-ph'), t.phone || '–');
   set($('d-st'), STATUS[t.status]); set($('d-route'), routeOf(t));
   set($('d-o'), `${Math.round(t.odometer).toLocaleString('en-US')} km`);
   set($('d-s'), t.score === null ? '–' : `${t.score.toFixed(1)} of 10`);
   if (!t.last) { for (const k of ['d-sp', 'd-r', 'd-t']) set($(k), '–'); set($('d-l'), '–'); set($('d-p'), 'no reading yet'); return; }
   const p = pctOf(t);
+  if (!$('d-fill')) return void select(t.id); // the first signal from this truck: draw the full page
   $('d-fill').setAttribute('y', 112 - (98 * p) / 100);
   $('d-fill').setAttribute('fill', t.low ? '#c93a20' : '#1b7f6e');
   set($('d-l'), gal(t.last.fuelL)); set($('d-p'), `${Math.round(p)}%`);
@@ -304,16 +319,18 @@ addEventListener('resize', () => { drawChart(); map.invalidateSize(); });
 
 /* ---------- live updates ---------- */
 function draw() {
+  dropOld();
+  if (selected && !state.trucks.some((t) => t.id === selected)) { leaveTruck(); layout(); } // someone else removed it
   state.trucks.forEach(drawMarker);
   if (selected) drawDetail(); else { drawList(); drawDrivers(); }
   drawAlerts(); drawExtra();
 }
 let ever = false;
-function connect() { // called at the end of features.js, when everything is ready
+function connect() { // called once everything is ready
   const es = new EventSource('/api/stream');
   es.onmessage = (e) => {
     state = JSON.parse(e.data);
-    set($('mode'), state.demo ? 'Demo with simulated trucks, moving in real time' : '');
+    set($('mode'), state.demo ? state.trucks.some((t) => !t.demo) ? 'Some trucks are samples' : 'Demo with simulated trucks, moving in real time' : '');
     set($('conn'), `Live, ${clockSec(state.now)}`);
     $('conn').classList.remove('lost');
     $('storage').hidden = state.storage === 'ok';

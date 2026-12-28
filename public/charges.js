@@ -1,5 +1,5 @@
 // Dropping a truck, charging the driver, and the people search in the header.
-// Loaded after people.js, which starts the page once everything is ready.
+// Loaded after people.js.
 const usd = (v) => v.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 const TICK = '<svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8"/><path d="M4.3 8.3l2.5 2.5 5-5.3"/></svg>';
 const payKind = (d) => (d.due > 0 ? 'due' : d.unchecked ? 'todo' : 'ok');
@@ -26,12 +26,12 @@ function openDrop(id) {
   const s = personShifts?.find((x) => x.id === id), box = document.querySelector(`[data-turn="${CSS.escape(id)}"] .charge`);
   if (!s || !box) return;
   dropOpen = id;
-  const t = state.trucks.find((x) => x.id === s.truckId), full = state.settings.chargeBasis === 'full', needFrom = s.defFrom === null && !full;
+  const t = truckOf(s.truckId), full = state.settings.chargeBasis === 'full', needFrom = s.defFrom === null && !full;
   const now = Math.round((s.fuelTo / t.tankL) * 100);
   box.innerHTML = `<form class="drop"><b>Levels when the truck was dropped</b>
     <p class="sub">${full ? 'The driver should return a full tank.' : `At pick-up: diesel ${Math.round((s.fuelFrom / t.tankL) * 100)}%${s.defFrom === null ? '' : `, DEF ${Math.round(s.defFrom)}%`}.`} Tanks: diesel ${gal(t.tankL)}, DEF ${gal(t.defL)}.</p>
-    <div class="two"><label>Diesel, % <input name="dieselPct" type="number" min="0" max="100" step="any" inputmode="decimal" required placeholder="Sensor: ${now}"></label>
-      <label>DEF, % <input name="defPct" type="number" min="0" max="100" step="any" inputmode="decimal" required${s.defTo === null ? '' : ` placeholder="Sensor: ${Math.round(s.defTo)}"`}></label>
+    <div class="two"><label>Diesel, % <input name="dieselPct" type="number" min="0" max="100" step="any" inputmode="decimal" required ${s.manual ? '' : `placeholder="Sensor: ${now}"`}></label>
+      <label>DEF, % <input name="defPct" type="number" min="0" max="100" step="any" inputmode="decimal" required${s.defTo === null || s.manual ? '' : ` placeholder="Sensor: ${Math.round(s.defTo)}"`}></label>
       ${needFrom ? '<label>DEF at pick-up, % <input name="defFromPct" type="number" min="0" max="100" step="any" inputmode="decimal" required></label>' : ''}
       ${state.diesel ? '' : '<label>Diesel price, $ per gallon <input name="dieselPrice" type="number" min="0.51" max="49" step="any" inputmode="decimal" required></label>'}</div>
     <p class="total" role="status">Enter both levels to see the charge.</p>
@@ -88,7 +88,7 @@ function drawFound() {
   const people = state.drivers.filter((d) => matches(`${d.name} ${d.phone}`, '', q)).slice(0, 8), trucks = state.trucks.filter((t) => matches(`${t.plate} ${t.model}`, t.plate, q)).slice(0, 5);
   found.innerHTML = people.map((d) => { const t = state.trucks.find((x) => x.id === d.truckId); return `<li><button data-person="${esc(d.id)}"><span class="top"><b>${esc(d.name)}</b>${payHtml(d)}</span><span class="sub">${t ? `${STATUS[t.status]}, truck ${esc(t.plate)}` : 'Off duty'}</span></button></li>`; }).join('')
     + trucks.map((t) => `<li><button data-truck="${esc(t.id)}"><span class="top"><b>Truck ${esc(t.plate)}</b><span class="st ${t.status}">${STATUS[t.status]}</span></span><span class="sub">${esc(t.driver)}, ${esc(t.model)}</span></button></li>`).join('')
-    || '<li class="none">Nobody found. Try part of a name, a phone number or a truck number.</li>';
+    || '<li class="none">Nothing found. Try part of a name, a phone number or a truck number.</li>';
 }
 find.oninput = find.onfocus = drawFound;
 found.onclick = (e) => {
@@ -106,4 +106,3 @@ $('finder').onkeydown = (e) => {
   if (e.key === 'ArrowUp' && i >= 0) { e.preventDefault(); (all[i - 1] ?? find).focus(); }
 };
 document.addEventListener('click', (e) => { if (!$('finder').contains(e.target)) found.hidden = true; });
-start();
