@@ -34,7 +34,7 @@ let sim = null;
 if (!LIVE) { store.state.shifts = []; store.state.assigned = {}; } // the demo makes up its last 7 days again at every start
 
 const access = new Access(await Store.open(process.env.ACCESS_FILE || join(root, 'data', 'access.json'), emptyAccess, emptyAccess));
-const firstId = await access.firstManager(process.env.ADMIN_ID);
+const firstId = await access.firstManager(process.env.ADMIN_ID, process.env.GUEST_ID);
 if (firstId && !process.env.ADMIN_ID) console.log(`\nYour manager ID is ${firstId}\nWrite it down: it is shown only once.\n`);
 const fleet = new Fleet(trucks, { drivers, state: store.state, now: () => (sim ? sim.time : Date.now()) });
 

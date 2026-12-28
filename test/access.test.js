@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 const dir = await mkdtemp(join(tmpdir(), 'fleet-')), PORT = 4300 + (process.pid % 500), base = `http://127.0.0.1:${PORT}`;
 const ADMIN = 'TEST-ADMIN-12345';
-const srv = spawn(process.execPath, ['server.js'], { cwd: new URL('..', import.meta.url), env: { ...process.env, MODE: 'live', DEVICE_KEY: 'k', PORT, ADMIN_ID: ADMIN, STORE_FILE: join(dir, 's.json'), ACCESS_FILE: join(dir, 'a.json') } });
+const srv = spawn(process.execPath, ['server.js'], { cwd: new URL('..', import.meta.url), env: { ...process.env, MODE: 'live', DEVICE_KEY: 'k', PORT, ADMIN_ID: ADMIN, GUEST_ID: 'TEST-GUEST-12345', STORE_FILE: join(dir, 's.json'), ACCESS_FILE: join(dir, 'a.json') } });
 test.after(() => srv.kill());
 await new Promise((ok, no) => { srv.stdout.once('data', ok); srv.once('exit', () => no(new Error('server stopped'))); });
 const call = async (method, path, data, cookie) => {
@@ -44,4 +44,9 @@ test('managers add people, viewers only look, removed people are out at once', a
   assert.equal((await call('DELETE', '/api/users/u1', null, m.cookie)).status, 400);
   await call('POST', '/api/logout', {}, m.cookie);
   assert.equal((await call('GET', '/api/trucks', null, m.cookie)).status, 401);
+});
+test('the guest ID from the settings can look but not change', async () => {
+  const g = await login('TEST-GUEST-12345');
+  assert.equal(g.status, 200); assert.equal(JSON.parse(g.text).role, 'viewer');
+  assert.equal((await call('POST', '/api/settings', {}, g.cookie)).status, 403);
 });

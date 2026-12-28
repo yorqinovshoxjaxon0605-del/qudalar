@@ -8,6 +8,7 @@ Live map, truck list and fuel gauges. The trucks are simulated but move in real 
 The first start prints a manager ID. Sign in with it, then create IDs for other people under
 Users. If the last manager ID is lost, delete `data/access.json` and restart to get a new one.
 To choose the first ID yourself (needed on hosts that wipe the disk), set `ADMIN_ID`.
+`GUEST_ID` does the same for one view-only ID.
 
 `npm test` checks the alert rules.
 

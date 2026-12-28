@@ -10,3 +10,5 @@ services:
     envVars:
       - key: ADMIN_ID   # the first manager ID; typed in on Render, never stored here
         sync: false
+      - key: GUEST_ID   # optional: an ID for people who may only look
+        sync: false
