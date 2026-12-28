@@ -73,7 +73,7 @@ function drawList() {
     if (!r) {
       const li = document.createElement('li');
       li.innerHTML = `<button><div class="top"><span class="plate">${esc(t.plate)}</span><span class="st"></span></div>
-        <div class="mid"><div><div class="sub route"></div><div class="sub who"></div><div class="sub">Tank ${gal(t.tankL)}</div></div>${sideView(t)}</div>
+        <div class="mid"><div><div class="sub route"></div><div class="sub who"></div><div class="sub">Diesel tank ${gal(t.tankL)}, DEF ${gal(t.defL)}</div></div>${sideView(t)}</div>
         <div class="fuel"><div class="bar"><i></i></div><b></b></div></button>`;
       li.firstChild.onclick = () => select(t.id);
       $('list').append(li);
@@ -105,20 +105,21 @@ function drawDrivers() {
     if (!r) {
       const li = document.createElement('li');
       li.innerHTML = `<button><div class="top"><span class="plate">${esc(d.name)}</span><span class="st"></span></div>
-        <div class="in"></div><div class="sub">Phone ${esc(d.phone)}</div><div class="score"></div></button>`;
+        <div class="in"></div><div class="sub">Phone ${esc(d.phone)}</div><div class="score"></div><div class="pays"></div></button>`;
       li.firstChild.onclick = () => openPerson(d.id);
       $('driver-list').append(li);
-      r = { li, st: li.querySelector('.st'), truck: li.querySelector('.in'), score: li.querySelector('.score') };
+      r = { li, st: li.querySelector('.st'), truck: li.querySelector('.in'), score: li.querySelector('.score'), pay: li.querySelector('.pays') };
       driverRows.set(d.id, r);
     }
-    const t = state.trucks.find((x) => x.id === d.truckId), hit = matches(`${d.name} ${t?.plate ?? ''}`, t?.plate ?? '', q);
+    const t = state.trucks.find((x) => x.id === d.truckId), hit = matches(`${d.name} ${t?.plate ?? ''}`, t?.plate ?? '', q) && (payFilter === 'all' || payKind(d) === payFilter);
+    paint(r.pay, d);
     r.li.hidden = !hit;
     shown += hit;
     r.st.className = `st ${t?.status ?? 'nodata'}`;
     set(r.st, t ? STATUS[t.status] : 'Off duty'); set(r.truck, t ? `Truck ${t.plate}` : 'No truck right now');
     set(r.score, scoreText(d)); r.score.classList.toggle('poor', d.score !== null && d.score < 7);
   }
-  set($('driver-count'), q ? `${shown} of ${state.drivers.length} drivers` : `${state.drivers.length} drivers`);
+  set($('driver-count'), q || payFilter !== 'all' ? `${shown} of ${state.drivers.length} drivers` : `${state.drivers.length} drivers`);
   $('driver-empty').hidden = shown > 0;
 }
 
@@ -193,7 +194,7 @@ async function select(id) {
     <div class="big"><span id="d-l"></span> <small>of ${gal(t.tankL)}, <span id="d-p"></span></small></div>
     ${peopleHtml()}
     <h3>Truck details</h3>
-    <dl><div><dt>Tank capacity</dt><dd>${gal(t.tankL)}</dd></div><div><dt>Model</dt><dd>${esc(t.model)}</dd></div><div><dt>Speed</dt><dd id="d-sp"></dd></div><div><dt>Range left (rough)</dt><dd id="d-r"></dd></div>
+    <dl><div><dt>Diesel tank capacity</dt><dd>${gal(t.tankL)}</dd></div><div><dt>DEF tank capacity</dt><dd>${gal(t.defL)}</dd></div><div><dt>DEF level</dt><dd id="d-def"></dd></div><div><dt>Model</dt><dd>${esc(t.model)}</dd></div><div><dt>Speed</dt><dd id="d-sp"></dd></div><div><dt>Range left (rough)</dt><dd id="d-r"></dd></div>
       <div><dt>Driver</dt><dd id="d-dr"></dd></div><div><dt>Phone</dt><dd id="d-ph"></dd></div>
       <div><dt>Last signal</dt><dd id="d-t"></dd></div>
       <div><dt>Odometer</dt><dd id="d-o"></dd></div><div><dt>Truck safety score (7 days)</dt><dd id="d-s"></dd></div></dl>
@@ -241,6 +242,7 @@ function drawDetail() {
   if (!t) return;
   $('detail').classList.toggle('low', t.low);
   $('d-st').className = `st ${t.status}`;
+  set($('d-def'), t.last?.defPct == null ? 'No sensor' : `${Math.round(t.last.defPct)}%`);
   set($('d-dr'), t.driver); set($('d-ph'), t.phone);
   set($('d-st'), STATUS[t.status]); set($('d-route'), routeOf(t));
   set($('d-o'), `${Math.round(t.odometer).toLocaleString('en-US')} km`);

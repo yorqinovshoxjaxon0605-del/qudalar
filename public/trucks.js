@@ -1,6 +1,6 @@
 // Drawings of the trucks: topView() for the map, sideView() for the list and details.
 // "type" (semi or box) and "color" for each truck come from data/trucks.json.
-const paint = (t) => (/^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#1b7f6e');
+const cabColor = (t) => (/^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#1b7f6e');
 
 // Shading shared by every drawing.
 document.body.insertAdjacentHTML('afterbegin', `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -20,14 +20,14 @@ function topView(t) {
     <rect x="-9" y="${front + 14}" width="18" height="${back - front - 20}" fill="#23292b"/>
     ${box ? '' : `<path d="M-12.5 ${front + 23}v9M12.5 ${front + 23}v9" stroke="#15191a" stroke-width="3"/>`}
     <path d="M-10 ${front + 6}h-5v5M10 ${front + 6}h5v5" fill="none" stroke="#1c2224" stroke-width="2.4"/>
-    <path d="M-11 ${front + 21}V${front + 5}Q-11 ${front} -6 ${front}H6Q11 ${front} 11 ${front + 5}V${front + 21}Z" fill="${paint(t)}"/>
+    <path d="M-11 ${front + 21}V${front + 5}Q-11 ${front} -6 ${front}H6Q11 ${front} 11 ${front + 5}V${front + 21}Z" fill="${cabColor(t)}"/>
     <path d="M-9.5 ${front + 3.5}Q0 ${front} 9.5 ${front + 3.5}L8 ${front + 8.5}Q0 ${front + 6} -8 ${front + 8.5}Z" fill="url(#tk-glass)"/>
     <rect x="-7" y="${front + 11}" width="14" height="8" rx="2" fill="#fff" opacity=".22"/>
     <path d="M-10 ${front + 1.5}h4M6 ${front + 1.5}h4" stroke="#fff3b8" stroke-width="2"/>
     <path d="M-11 ${front + 21}V${front + 5}Q-11 ${front} -6 ${front}H6Q11 ${front} 11 ${front + 5}V${front + 21}Z" fill="url(#tk-round)"/>
     <rect x="-12" y="${start}" width="24" height="${back - start}" rx="1.5" fill="#f3f5f5"/>
     <path d="${ribs}" stroke="#aeb8bb" stroke-width=".9"/>
-    <rect x="-12" y="${start}" width="24" height="3.5" fill="${paint(t)}"/>
+    <rect x="-12" y="${start}" width="24" height="3.5" fill="${cabColor(t)}"/>
     <rect x="-12" y="${start}" width="24" height="${back - start}" rx="1.5" fill="url(#tk-round)" stroke="#4c5659" stroke-width=".8"/>
     <path d="M-11 ${back - .6}h5M6 ${back - .6}h5" stroke="#d3261a" stroke-width="2.4"/></g>`;
 }
@@ -35,7 +35,7 @@ function topView(t) {
 const wheel = (x) => `<circle cx="${x}" cy="80" r="12" fill="#1b1f21"/><circle cx="${x}" cy="80" r="7.2" fill="url(#tk-metal)"/><circle cx="${x}" cy="80" r="2.6" fill="#4a5356"/>`;
 
 function sideView(t) {
-  const box = t.type === 'box', x0 = box ? 52 : 4, w = box ? 156 : 206, c = paint(t);
+  const box = t.type === 'box', x0 = box ? 52 : 4, w = box ? 156 : 206, c = cabColor(t);
   let ribs = '';
   for (let x = x0 + 12; x < x0 + w - 4; x += 12) ribs += `M${x} 10V64`;
   return `<svg class="side" viewBox="0 0 300 96" aria-hidden="true">

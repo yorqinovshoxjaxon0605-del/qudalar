@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 const dir = await mkdtemp(join(tmpdir(), 'fleet-')), PORT = 4300 + (process.pid % 500), base = `http://127.0.0.1:${PORT}`;
 const ADMIN = 'TEST-ADMIN-12345';
-const srv = spawn(process.execPath, ['server.js'], { cwd: new URL('..', import.meta.url), env: { ...process.env, MODE: 'live', DEVICE_KEY: 'k', PORT, ADMIN_ID: ADMIN, GUEST_ID: 'TEST-GUEST-12345', STORE_FILE: join(dir, 's.json'), ACCESS_FILE: join(dir, 'a.json') } });
+const srv = spawn(process.execPath, ['server.js'], { cwd: new URL('..', import.meta.url), env: { ...process.env, MODE: 'live', DEVICE_KEY: 'k', PRICE_URL: 'data:text/csv,date,GASDESW%0A2020-01-06,4.000', PORT, ADMIN_ID: ADMIN, GUEST_ID: 'TEST-GUEST-12345', STORE_FILE: join(dir, 's.json'), ACCESS_FILE: join(dir, 'a.json') } });
 test.after(() => srv.kill());
 await new Promise((ok, no) => { srv.stdout.once('data', ok); srv.once('exit', () => no(new Error('server stopped'))); });
 const call = async (method, path, data, cookie) => {
@@ -49,4 +49,22 @@ test('the guest ID from the settings can look but not change', async () => {
   const g = await login('TEST-GUEST-12345');
   assert.equal(g.status, 200); assert.equal(JSON.parse(g.text).role, 'viewer');
   assert.equal((await call('POST', '/api/settings', {}, g.cookie)).status, 403);
+});
+test('dropping a truck with diesel and DEF levels makes a charge that can be ticked off', async () => {
+  const m = await login(ADMIN);
+  const send = (x) => fetch(`${base}/api/telemetry`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-device-key': 'k' }, body: JSON.stringify({ truckId: 'T01', lat: 41, lon: -90, fuelL: 800, ...x }) });
+  assert.equal((await send({})).status, 202);
+  const get = async (p) => JSON.parse((await call('GET', p, null, m.cookie)).text), driver = async () => (await get('/api/trucks')).drivers.find((d) => d.id === 'D01');
+  const [s] = await get('/api/shifts?truck=T01'), url = `/api/shifts/${s.id}`;
+  assert.equal((await call('POST', `${url}/check`, { dieselPct: 50, defPct: 40 }, m.cookie)).status, 400); // DEF at pick-up unknown
+  const levels = { dieselPct: 50, defPct: 40, defFromPct: 90 };
+  assert.equal((await call('POST', `${url}/check`, { ...levels, preview: true }, m.cookie)).status, 200);
+  assert.equal((await driver()).truckId, 'T01'); // a preview changes nothing
+  const c = JSON.parse((await call('POST', `${url}/check`, levels, m.cookie)).text);
+  assert.equal(c.diesel.amount, 422.68); assert.equal(c.def.amount, 52.9); assert.equal(c.total, 475.58); // 105.67 gal x $4, 11.89 gal x $4.45
+  let d = await driver(); assert.equal(d.truckId, null); assert.equal(d.due, 475.58);
+  assert.equal((await call('POST', `${url}/charged`, { charged: true }, (await login('TEST-GUEST-12345')).cookie)).status, 403);
+  await call('POST', `${url}/charged`, { charged: true }, m.cookie);
+  d = await driver(); assert.equal(d.due, 0); assert.equal(d.unchecked, 0);
+  assert.equal((await call('POST', `${url}/check`, levels, m.cookie)).status, 409);
 });

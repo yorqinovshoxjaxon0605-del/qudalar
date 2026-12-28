@@ -3,7 +3,9 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Fleet } from './lib/fleet.js';
-import { Store, emptyState, checkZone, checkService, checkSettings } from './lib/store.js';
+import { Prices } from './lib/prices.js';
+import { quote } from './lib/charge.js';
+import { DEFAULTS, Store, emptyState, checkZone, checkService, checkSettings } from './lib/store.js';
 import { Access, emptyAccess } from './lib/access.js';
 import { Simulator, STEP } from './lib/simulator.js';
 
@@ -30,6 +32,8 @@ const demoState = () => {
   return s;
 };
 const store = await Store.open(process.env.STORE_FILE || join(root, 'data', LIVE ? 'store-live.json' : 'store-demo.json'), LIVE ? emptyState : demoState);
+store.state.settings = { ...DEFAULTS, ...store.state.settings };
+const prices = new Prices(store.state.prices);
 let sim = null;
 if (!LIVE) { store.state.shifts = []; store.state.assigned = {}; } // the demo makes up its last 7 days again at every start
 
@@ -39,7 +43,7 @@ if (firstId && !process.env.ADMIN_ID) console.log(`\nYour manager ID is ${firstI
 const fleet = new Fleet(trucks, { drivers, state: store.state, now: () => (sim ? sim.time : Date.now()) });
 
 const clients = new Map(); // open live connections and the user behind each
-const frame = () => `data: ${JSON.stringify({ ...fleet.snapshot(), demo: !!sim })}\n\n`;
+const frame = () => `data: ${JSON.stringify({ ...fleet.snapshot(), demo: !!sim, diesel: prices.at(Date.now()) })}\n\n`;
 const broadcast = () => { const f = frame(); for (const c of clients.keys()) c.write(f); };
 
 if (!LIVE) {
@@ -57,6 +61,29 @@ if (!LIVE) {
   // Keep the odometers and driver shifts, so they survive a restart.
   setInterval(() => { fleet.syncShifts(); for (const t of trucks) store.state.odometer[t.id] = fleet.odometer(t.id); store.save().catch(console.error); }, 60_000);
 }
+
+// The demo fills in most past drops, so there is something to look at. The newest two wait for you.
+function demoChecks() {
+  const closed = store.state.shifts.filter((s) => s.to !== null && !s.check).sort((a, b) => b.to - a.to);
+  for (const s of closed.slice(2)) {
+    const t = fleet.trucks.get(s.truckId).info;
+    const q = quote(s, t, { dieselPct: Math.round((s.fuelTo / t.tankL) * 100), defPct: Math.round(s.defTo) }, prices.at(s.to), store.state.settings);
+    if (typeof q === 'string') continue;
+    s.check = { ...q, at: s.to, by: 'Demo', charged: Date.now() - s.to > 12 * 3_600_000 ? { at: s.to + 3_600_000, by: 'Demo' } : null };
+  }
+}
+// Looks for a new price every 6 hours, or every 10 minutes while that fails.
+let filled = !sim;
+async function loadPrices() {
+  const ok = await prices.refresh();
+  if (ok) {
+    if (!filled) { filled = true; demoChecks(); }
+    store.state.prices = prices.list;
+    await store.save().catch(console.error);
+  }
+  setTimeout(loadPrices, ok ? 6 * 3_600_000 : 600_000);
+}
+loadPrices();
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const reply = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
@@ -182,6 +209,24 @@ http.createServer(async (req, res) => {
         fleet.setDriver(dr[1], driverId);
         await store.save(); broadcast();
         return reply(res, 200, { ok: true });
+      }
+      const sh = path.match(/^\/api\/shifts\/([\w-]+)\/(check|charged)$/);
+      if (sh) {
+        const s = fleet.shift(sh[1]), b = (await body(req).catch(() => null)) ?? {}, stamp = { at: Date.now(), by: me.name };
+        if (!s) return reply(res, 404, { error: 'This turn was not found.' });
+        if (sh[2] === 'charged') {
+          if (!s.check) return reply(res, 400, { error: 'Enter the levels at drop-off first.' });
+          s.check.charged = b.charged === true ? stamp : null;
+        } else {
+          if (s.check?.charged) return reply(res, 409, { error: 'This turn is already charged. Remove the tick before changing it.' });
+          const q = quote(s, fleet.trucks.get(s.truckId).info, b, prices.at(s.to ?? Date.now()), store.state.settings);
+          if (typeof q === 'string') return reply(res, 400, { error: q });
+          if (b.preview) return reply(res, 200, q);
+          if (s.to === null) { sim?.assign(s.truckId, null); fleet.setDriver(s.truckId, null); } // entering the levels also drops the truck
+          s.check = { ...q, ...stamp, charged: null };
+        }
+        await store.save(); broadcast();
+        return reply(res, 200, s.check);
       }
       if (path === '/api/demo/steal' && sim) {
         const { truckId } = await body(req).catch(() => ({}));

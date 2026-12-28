@@ -25,9 +25,16 @@ async function loadPeople() {
   if ($('dr-sel')) $('dr-sel').innerHTML = `<option value="">No driver (drop the truck)</option>${state.drivers.map((d) => `<option value="${esc(d.id)}"${d.truckId === id ? ' selected' : ''}>${esc(d.name)}${d.truckId && d.truckId !== id ? `, now in ${esc(plateOf(d.truckId))}` : ''}</option>`).join('')}`;
 }
 const peopleHtml = () => `<h3>People who drove this truck</h3><ul id="people" class="people"></ul>
-  ${isManager() ? '<div class="rp" id="dr-form"><select id="dr-sel" aria-label="Driver of this truck"></select><button id="dr-save">Change driver</button></div><p id="dr-msg" class="msg" role="status"></p>' : ''}`;
+  ${isManager() ? '<button class="main wide" id="dr-drop">Drop this truck</button><div class="rp" id="dr-form"><select id="dr-sel" aria-label="Driver of this truck"></select><button id="dr-save">Change driver</button></div><p id="dr-msg" class="msg" role="status"></p>' : ''}`;
 function wirePeople() {
   $('people').onclick = (e) => { const b = e.target.closest('button'); if (b) openPerson(b.dataset.person, selected); };
+  if ($('dr-drop')) $('dr-drop').onclick = async () => {
+    const t = state.trucks.find((x) => x.id === selected);
+    if (!t.driverId) return say('dr-msg', 'Nobody has this truck right now.', true);
+    await openPerson(t.driverId, t.id);
+    const open = personShifts?.find((s) => s.to === null);
+    if (open) openDrop(open.id);
+  };
   if ($('dr-save')) $('dr-save').onclick = async () => {
     const id = selected, d = driverOf($('dr-sel').value);
     if (d?.truckId && d.truckId !== id && !confirm(`${d.name} is now in ${plateOf(d.truckId)} and will be recorded as dropping that truck. Continue?`)) return;
@@ -38,7 +45,7 @@ function wirePeople() {
 
 /* ---------- one person ---------- */
 async function openPerson(id, truckId = null) {
-  person = { id, truckId }; personShifts = null;
+  person = { id, truckId }; personShifts = null; dropOpen = null;
   layout(); drawPerson();
   $('panel').scrollTop = 0;
   $('p-back').focus({ preventScroll: true });
@@ -51,7 +58,7 @@ async function loadPerson() {
 }
 function closePerson() {
   const p = person;
-  person = null; layout(); draw();
+  person = null; dropOpen = null; layout(); draw();
   $('panel').scrollTop = 0;
   if (selected) $('people').querySelector(`[data-person="${CSS.escape(p.id)}"]`)?.focus();
   else driverRows.get(p.id)?.li.firstChild.focus();
@@ -63,20 +70,21 @@ function turnCard(s) {
     const lost = s.fuelTo - s.next.fuelL, who = `${esc(s.next.driver)} took it ${day(s.next.from)} with ${gal(s.next.fuelL)}`;
     next = lost > 15 ? `<p class="gap warn"><b>${gal(lost)} missing</b> before the next driver. ${who}.</p>` : lost < -15 ? `<p class="gap">Refuelled by ${gal(-lost)} while waiting. ${who}.</p>` : `<p class="gap">No fuel missing. ${who}.</p>`;
   }
-  return `<li class="turn-card">${person.truckId ? '' : `<button class="tlink" data-truck="${esc(t.id)}">Truck ${esc(t.plate)}</button>`}
+  return `<li class="turn-card" data-turn="${esc(s.id)}">${person.truckId ? '' : `<button class="tlink" data-truck="${esc(t.id)}">Truck ${esc(t.plate)}</button>`}
     <div class="hand"><div><span class="sub">Took it</span><b>${gal(s.fuelFrom)}</b><span class="sub">${pct(s.fuelFrom)} full</span><span>${day(s.from)}</span><span class="sub">${esc(placeName(s.atFrom))}</span></div>
       <div class="diff"><span class="sub">Difference</span><b class="${diff < 0 ? 'down' : 'up'}">${signed(diff)}</b></div>
       <div><span class="sub">${open ? 'Still driving' : 'Dropped it'}</span><b>${gal(s.fuelTo)}</b><span class="sub">${pct(s.fuelTo)} full</span><span>${open ? 'Now' : day(s.to)}</span><span class="sub">${esc(placeName(s.atTo))}</span></div></div>
     <dl><div><dt>Used for driving</dt><dd>${gal(s.usedL)}</dd></div><div><dt>Refuelled</dt><dd>${gal(s.refuelL)}</dd></div>
-      <div><dt>Possible theft</dt><dd${s.drainL ? ' class="down"' : ''}>${gal(s.drainL)}</dd></div><div><dt>Distance</dt><dd>${kmText(km)}</dd></div></dl>${next}</li>`;
+      <div><dt>Possible theft</dt><dd${s.drainL ? ' class="down"' : ''}>${gal(s.drainL)}</dd></div><div><dt>Distance</dt><dd>${kmText(km)}</dd></div></dl>${next}<div class="charge">${chargeHtml(s)}</div></li>`;
 }
 function drawPerson() {
-  const d = driverOf(person.id) ?? { name: person.id, phone: '–', truckId: null, score: null, km: 0 }, only = person.truckId;
+  const d = driverOf(person.id) ?? { name: person.id, phone: '–', truckId: null, score: null, km: 0, due: 0, unchecked: 0 }, only = person.truckId;
   $('person').innerHTML = `<button class="back" id="p-back">← ${only ? esc(plateOf(only)) : BACK[tab]}</button>
-    <h2>${esc(d.name)}</h2><p class="sub">Phone ${esc(d.phone)}. ${scoreText(d)}.</p>
+    <h2>${esc(d.name)}</h2><div id="p-pay"></div><p class="sub">Phone ${esc(d.phone)}. ${scoreText(d)}.</p>
     <p>${d.truckId ? `Driving <button class="tlink" data-truck="${esc(d.truckId)}">${esc(plateOf(d.truckId))}</button> now` : 'Not in a truck right now'}</p>
     <h3>${only ? `Turns with truck ${esc(plateOf(only))}` : 'All turns'}</h3>${only ? '<div class="acts"><button id="p-all">Show all trucks</button></div>' : ''}
     <ul id="p-turns">${personShifts === null ? '<li class="none">Loading…</li>' : personShifts.map(turnCard).join('') || '<li class="none">No turns in the stored period.</li>'}</ul>`;
+  paint($('p-pay'), d);
 }
 $('person').onclick = (e) => {
   const b = e.target.closest('button');
@@ -92,7 +100,7 @@ function drawPeople() { // refresh when somebody takes or drops a truck
   const first = !peopleKey;
   peopleKey = key;
   if (first) return;
-  if (person) loadPerson(); else if (selected) loadPeople();
+  if (person) { if (!dropOpen) loadPerson(); } else if (selected) loadPeople();
 }
 
 /* ---------- users ---------- */
@@ -127,7 +135,7 @@ $('user-list').onclick = async (e) => {
 
 /* ---------- start ---------- */
 $('sign-out').onclick = async () => { await api('POST', '/api/logout', {}).catch(() => {}); location.replace('/'); };
-api('GET', '/api/me').then((u) => {
+const start = () => api('GET', '/api/me').then((u) => {
   me = u;
   set($('who'), u.name);
   document.body.classList.toggle('viewer', !isManager());

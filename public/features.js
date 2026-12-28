@@ -155,14 +155,14 @@ const KINDS = { drain: 'Possible fuel theft', refuel: 'Refuelling', low: 'Low fu
 $('notify').innerHTML = Object.entries(KINDS).map(([k, v]) => `<label class="check"><input type="checkbox" id="nt-${k}"> ${v}</label>`).join('');
 function fillSettings() {
   const s = state.settings;
-  $('st-speed').value = s.speedLimit; $('st-stop').value = s.stopMinutes; $('st-low').value = s.lowPct;
+  $('st-speed').value = s.speedLimit; $('st-stop').value = s.stopMinutes; $('st-low').value = s.lowPct; $('st-def').value = s.defPrice; $('st-basis').value = s.chargeBasis;
   for (const k of Object.keys(KINDS)) $(`nt-${k}`).checked = s.notify[k];
   say('settings-msg', '');
 }
 $('settings-form').onsubmit = async (e) => {
   e.preventDefault();
   const notify = Object.fromEntries(Object.keys(KINDS).map((k) => [k, $(`nt-${k}`).checked]));
-  try { await api('POST', '/api/settings', { speedLimit: Number($('st-speed').value), stopMinutes: Number($('st-stop').value), lowPct: Number($('st-low').value), notify }); say('settings-msg', 'Saved. New alerts use these settings.'); }
+  try { await api('POST', '/api/settings', { speedLimit: Number($('st-speed').value), stopMinutes: Number($('st-stop').value), lowPct: Number($('st-low').value), defPrice: Number($('st-def').value), chargeBasis: $('st-basis').value, notify }); say('settings-msg', 'Saved. New alerts and charges use these settings.'); }
   catch (err) { say('settings-msg', err.message, true); }
 };
 
@@ -318,6 +318,6 @@ function drawExtra() {
     $('service-truck').innerHTML = options;
     $('rp-truck').innerHTML = `<option value="all">All trucks</option>${options}`;
   }
-  drawZones(); drawService(); drawPeople();
+  drawZones(); drawService(); drawPeople(); drawPay();
   if (tool === 'nearest' && pts.length) drawSketch();
 }

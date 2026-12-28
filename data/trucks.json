@@ -1,12 +1,12 @@
 [
-  { "id": "T01", "plate": "01 482 KBA", "model": "MAN TGX 18.440", "tankL": 800, "type": "semi", "color": "#b3261e", "odometerKm": 182400, "driverId": "D01" },
-  { "id": "T02", "plate": "80 117 HCA", "model": "Volvo FH 460", "tankL": 900, "type": "semi", "color": "#1f4e9c", "odometerKm": 240150, "driverId": "D02" },
-  { "id": "T03", "plate": "01 905 MDA", "model": "Isuzu Giga", "tankL": 400, "type": "box", "color": "#e8a317", "odometerKm": 96300, "driverId": "D03" },
-  { "id": "T04", "plate": "40 263 GAA", "model": "Scania R450", "tankL": 700, "type": "semi", "color": "#17695b", "odometerKm": 310900, "driverId": "D04" },
-  { "id": "T05", "plate": "30 551 TBA", "model": "Isuzu Forward", "tankL": 200, "type": "box", "color": "#d7dcde", "odometerKm": 58700, "driverId": "D05" },
-  { "id": "T06", "plate": "75 038 RCA", "model": "DAF XF 480", "tankL": 850, "type": "semi", "color": "#e0641b", "odometerKm": 201300, "driverId": "D06" },
-  { "id": "T07", "plate": "85 744 LAA", "model": "KamAZ 5490", "tankL": 600, "type": "semi", "color": "#c62f26", "odometerKm": 412600, "driverId": "D07" },
-  { "id": "T08", "plate": "90 329 VBA", "model": "Mercedes Actros", "tankL": 750, "type": "semi", "color": "#2b3338", "odometerKm": 155800, "driverId": "D08" },
-  { "id": "T09", "plate": "95 610 PDA", "model": "MAN TGS 33.400", "tankL": 400, "type": "box", "color": "#2f7fb8", "odometerKm": 276400, "driverId": "D09" },
-  { "id": "T10", "plate": "50 876 ZAA", "model": "Shacman X3000", "tankL": 600, "type": "semi", "color": "#6b2737", "odometerKm": 133900, "driverId": "D10" }
+  { "id": "T01", "plate": "01 482 KBA", "model": "MAN TGX 18.440", "tankL": 800, "type": "semi", "color": "#b3261e", "driverId": "D01", "defL": 90, "odometerKm": 182400 },
+  { "id": "T02", "plate": "80 117 HCA", "model": "Volvo FH 460", "tankL": 900, "type": "semi", "color": "#1f4e9c", "driverId": "D02", "defL": 95, "odometerKm": 240150 },
+  { "id": "T03", "plate": "01 905 MDA", "model": "Isuzu Giga", "tankL": 400, "type": "box", "color": "#e8a317", "driverId": "D03", "defL": 57, "odometerKm": 96300 },
+  { "id": "T04", "plate": "40 263 GAA", "model": "Scania R450", "tankL": 700, "type": "semi", "color": "#17695b", "driverId": "D04", "defL": 85, "odometerKm": 310900 },
+  { "id": "T05", "plate": "30 551 TBA", "model": "Isuzu Forward", "tankL": 200, "type": "box", "color": "#d7dcde", "driverId": "D05", "defL": 38, "odometerKm": 58700 },
+  { "id": "T06", "plate": "75 038 RCA", "model": "DAF XF 480", "tankL": 850, "type": "semi", "color": "#e0641b", "driverId": "D06", "defL": 90, "odometerKm": 201300 },
+  { "id": "T07", "plate": "85 744 LAA", "model": "KamAZ 5490", "tankL": 600, "type": "semi", "color": "#c62f26", "driverId": "D07", "defL": 76, "odometerKm": 412600 },
+  { "id": "T08", "plate": "90 329 VBA", "model": "Mercedes Actros", "tankL": 750, "type": "semi", "color": "#2b3338", "driverId": "D08", "defL": 85, "odometerKm": 155800 },
+  { "id": "T09", "plate": "95 610 PDA", "model": "MAN TGS 33.400", "tankL": 400, "type": "box", "color": "#2f7fb8", "driverId": "D09", "defL": 45, "odometerKm": 276400 },
+  { "id": "T10", "plate": "50 876 ZAA", "model": "Shacman X3000", "tankL": 600, "type": "semi", "color": "#6b2737", "driverId": "D10", "defL": 76, "odometerKm": 133900 }
 ]
