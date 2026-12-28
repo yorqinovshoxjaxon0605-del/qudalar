@@ -6,6 +6,7 @@ import { Fleet } from './lib/fleet.js';
 import { Prices } from './lib/prices.js';
 import { quote } from './lib/charge.js';
 import { DEFAULTS, Store, emptyState, checkZone, checkService, checkSettings } from './lib/store.js';
+import { Db } from './lib/db.js';
 import { Access, emptyAccess } from './lib/access.js';
 import { Simulator, STEP } from './lib/simulator.js';
 
@@ -31,24 +32,47 @@ const demoState = () => {
   trucks.forEach((t, i) => s.services.push({ id: `s${s.nextId++}`, truckId: t.id, name: 'Oil change', everyKm: 40000, doneKm: t.odometerKm - [12000, 31200, 5000, 21000, 9000, 27000, 16000, 33000, 2000, 24000][i % 10] }));
   return s;
 };
-const store = await Store.open(process.env.STORE_FILE || join(root, 'data', LIVE ? 'store-live.json' : 'store-demo.json'), LIVE ? emptyState : demoState);
+const MODE = LIVE ? 'live' : 'demo';
+// With a database everything is kept there. If it cannot be reached, the site still starts, with a warning on every page.
+let db = null, storage = process.env.RENDER ? 'temporary' : 'ok';
+for (let i = 0; process.env.DATABASE_URL && !db && i < 4; i++) {
+  try { db = await Db.connect(process.env.DATABASE_URL); storage = 'ok'; }
+  catch (e) { console.error('Could not open the database:', e.message); storage = 'temporary'; await new Promise((ok) => setTimeout(ok, 2000)); }
+}
+const seedState = LIVE ? emptyState : demoState;
+const store = db ? await db.fleetState(MODE, seedState, emptyState) : await Store.open(process.env.STORE_FILE || join(root, 'data', `store-${MODE}.json`), seedState);
 store.state.settings = { ...DEFAULTS, ...store.state.settings };
 const prices = new Prices(store.state.prices);
 let sim = null;
-if (!LIVE) { store.state.shifts = []; store.state.assigned = {}; } // the demo makes up its last 7 days again at every start
+if (!LIVE && !db) { store.state.shifts = []; store.state.assigned = {}; } // without a database the demo makes up its last 7 days again at every start
 
-const access = new Access(await Store.open(process.env.ACCESS_FILE || join(root, 'data', 'access.json'), emptyAccess, emptyAccess));
+const access = new Access(db ? await db.document('access', emptyAccess) : await Store.open(process.env.ACCESS_FILE || join(root, 'data', 'access.json'), emptyAccess, emptyAccess));
 const firstId = await access.firstManager(process.env.ADMIN_ID, process.env.GUEST_ID);
 if (firstId && !process.env.ADMIN_ID) console.log(`\nYour manager ID is ${firstId}\nWrite it down: it is shown only once.\n`);
 const fleet = new Fleet(trucks, { drivers, state: store.state, now: () => (sim ? sim.time : Date.now()) });
 
+if (db || LIVE) fleet.restore(db ? await db.loadPast(MODE, Date.now() - 7 * 86_400_000) : {});
+
+// Stores everything that changed. Also called after every change someone makes in the page.
+async function persist() {
+  try {
+    if (db || LIVE) {
+      const past = fleet.dump();
+      if (sim) store.state.sim = sim.dump();
+      await store.save();
+      if (db) { await db.savePast(MODE, past, fleet.now()); storage = 'ok'; }
+    } else await store.save();
+  } catch (e) { storage = 'failed'; throw e; }
+}
+
 const clients = new Map(); // open live connections and the user behind each
-const frame = () => `data: ${JSON.stringify({ ...fleet.snapshot(), demo: !!sim, diesel: prices.at(Date.now()) })}\n\n`;
+const frame = () => `data: ${JSON.stringify({ ...fleet.snapshot(), demo: !!sim, diesel: prices.at(Date.now()), storage })}\n\n`;
 const broadcast = () => { const f = frame(); for (const c of clients.keys()) c.write(f); };
 
 if (!LIVE) {
   const now = Date.now();
   sim = new Simulator(trucks, routes, { drivers, start: now - 7 * 24 * 3_600_000 });
+  if (db && store.state.sim) sim.load(store.state.sim, now);
   // Brings the trucks up to the real time. The first call fills the last 7 days so charts and reports
   // are not empty; it also catches up after the computer has been asleep.
   const catchUp = () => {
@@ -58,32 +82,36 @@ if (!LIVE) {
   setInterval(() => { catchUp(); broadcast(); }, 1000);
 } else {
   setInterval(() => { fleet.checkOffline(); broadcast(); }, 1000);
-  // Keep the odometers and driver shifts, so they survive a restart.
-  setInterval(() => { fleet.syncShifts(); for (const t of trucks) store.state.odometer[t.id] = fleet.odometer(t.id); store.save().catch(console.error); }, 60_000);
 }
 
 // The demo fills in most past drops, so there is something to look at. The newest two wait for you.
 function demoChecks() {
-  const closed = store.state.shifts.filter((s) => s.to !== null && !s.check).sort((a, b) => b.to - a.to);
-  for (const s of closed.slice(2)) {
+  const now = Date.now(), closed = store.state.shifts.filter((s) => s.to !== null).sort((a, b) => b.to - a.to);
+  for (const s of closed.filter((x) => !x.check).slice(2)) {
     const t = fleet.trucks.get(s.truckId).info;
     const q = quote(s, t, { dieselPct: Math.round((s.fuelTo / t.tankL) * 100), defPct: Math.round(s.defTo) }, prices.at(s.to), store.state.settings);
-    if (typeof q === 'string') continue;
-    s.check = { ...q, at: s.to, by: 'Demo', charged: Date.now() - s.to > 12 * 3_600_000 ? { at: s.to + 3_600_000, by: 'Demo' } : null };
+    if (typeof q !== 'string') s.check = { ...q, at: s.to, by: 'Demo', charged: null };
   }
+  // Pretend charges are paid after half a day. Anything a person entered is left alone.
+  for (const s of closed) if (s.check?.by === 'Demo' && !s.check.charged && now - s.to > 12 * 3_600_000) s.check.charged = { at: s.to + 3_600_000, by: 'Demo' };
 }
 // Looks for a new price every 6 hours, or every 10 minutes while that fails.
-let filled = !sim;
 async function loadPrices() {
   const ok = await prices.refresh();
   if (ok) {
-    if (!filled) { filled = true; demoChecks(); }
+    if (sim) demoChecks();
     store.state.prices = prices.list;
-    await store.save().catch(console.error);
+    await persist().catch(console.error);
   }
   setTimeout(loadPrices, ok ? 6 * 3_600_000 : 600_000);
 }
 loadPrices();
+setInterval(() => persist().catch((e) => console.error('Could not save:', e.message)), 30_000);
+for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, async () => { // sleeping, restarting or stopped by hand
+  await persist().catch((e) => console.error('Could not save:', e.message));
+  await db?.end();
+  process.exit(0);
+});
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const reply = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
@@ -136,7 +164,7 @@ async function editUsers(method, path, req, me) {
 async function edit(method, path, req) {
   const s = store.state, [, kind, id, action] = path.match(/^\/api\/(zones|services|settings)(?:\/(\w+))?(?:\/(done))?$/) ?? [];
   if (!kind) return null;
-  const done = async (code, out) => { await store.save(); broadcast(); return [code, out]; };
+  const done = async (code, out) => { await persist(); broadcast(); return [code, out]; };
   if (method === 'DELETE') {
     const i = kind === 'settings' ? -1 : s[kind].findIndex((x) => x.id === id);
     if (i < 0) return [404, { error: 'not found' }];
@@ -207,7 +235,7 @@ http.createServer(async (req, res) => {
         if (driverId !== null && !fleet.drivers.has(driverId)) return reply(res, 400, { error: 'unknown driver' });
         sim?.assign(dr[1], driverId);
         fleet.setDriver(dr[1], driverId);
-        await store.save(); broadcast();
+        await persist(); broadcast();
         return reply(res, 200, { ok: true });
       }
       const sh = path.match(/^\/api\/shifts\/([\w-]+)\/(check|charged)$/);
@@ -225,7 +253,7 @@ http.createServer(async (req, res) => {
           if (s.to === null) { sim?.assign(s.truckId, null); fleet.setDriver(s.truckId, null); } // entering the levels also drops the truck
           s.check = { ...q, ...stamp, charged: null };
         }
-        await store.save(); broadcast();
+        await persist(); broadcast();
         return reply(res, 200, s.check);
       }
       if (path === '/api/demo/steal' && sim) {
@@ -260,5 +288,5 @@ http.createServer(async (req, res) => {
     }
     if (path.startsWith('/leaflet/')) return file(res, join(root, 'node_modules/leaflet/dist'), path.slice(9));
     return file(res, join(root, 'public'), path === '/' ? (me ? 'index.html' : 'login.html') : path);
-  } catch (e) { console.error(e); if (!res.headersSent) reply(res, 400, { error: 'bad request' }); }
+  } catch (e) { console.error(e); if (!res.headersSent) e instanceof URIError ? reply(res, 400, { error: 'bad request' }) : reply(res, 500, { error: 'Something went wrong and the change may not be saved. Try again.' }); }
 }).listen(PORT, HOST, () => console.log(`Qudalar (${LIVE ? 'live' : 'demo'}) on http://localhost:${PORT}`));

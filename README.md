@@ -49,8 +49,13 @@ Trackers that detect harsh driving can add `"event": "brake"`, `"accel"` or `"tu
 Most GPS trackers speak their own protocol, so a small translator (or a service such as
 Traccar or Wialon) is needed between the device and this endpoint.
 
+## Database
+
+Set `DATABASE_URL` to a Postgres address and everything is kept there: users, settings, handovers,
+charges, and a week of positions and alerts (`lib/db.js`). Without it, files in `data/` are used and
+positions are lost at a restart. `render.yaml` creates the database on Render. Its free plan ends
+30 days after creation, so move to a paid plan before then.
+
 ## Before real use
 
-Positions, trips and alerts (the last 7 days) are lost when the server restarts; zones,
-service plans, settings, driver handovers and odometers are kept. Add a database
-and HTTPS before putting it online. OpenStreetMap's public tiles are for light use only.
+Use a database and HTTPS. OpenStreetMap's public tiles are for light use only.

@@ -7,6 +7,7 @@ header{display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap;background:va
 h1{font-size:20px;margin:0;font-weight:700}
 header p{margin:0;font-size:14px;color:#cfe3dd}
 #conn{margin-left:auto}#conn.lost{background:#fff;color:var(--bad);font-weight:600;padding:2px 10px;border-radius:4px}
+#storage{margin:0;padding:8px 16px;background:var(--badbg);color:var(--bad);font-weight:600}
 main{flex:1;min-height:0;display:grid;grid-template-columns:84px 400px minmax(0,1fr)}
 #panel{overflow-y:auto;border-right:1px solid var(--line)}
 #map{height:100%;background:#e8ecea;z-index:0}

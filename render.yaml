@@ -12,3 +12,12 @@ services:
         sync: false
       - key: GUEST_ID   # optional: an ID for people who may only look
         sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: qudalar-db
+          property: connectionString
+databases:
+  - name: qudalar-db
+    plan: free
+    region: singapore
+    ipAllowList: [] # only the site itself can reach it

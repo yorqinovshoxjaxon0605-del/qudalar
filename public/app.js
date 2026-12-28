@@ -316,6 +316,8 @@ function connect() { // called at the end of features.js, when everything is rea
     set($('mode'), state.demo ? 'Demo with simulated trucks, moving in real time' : '');
     set($('conn'), `Live, ${clockSec(state.now)}`);
     $('conn').classList.remove('lost');
+    $('storage').hidden = state.storage === 'ok';
+    set($('storage'), state.storage === 'failed' ? 'The database is not answering. New changes are not being saved right now.' : 'No database is connected. Changes will be lost when the site restarts.');
     draw();
   };
   es.onopen = () => { if (ever && selected) loadHistory(); ever = true; };
