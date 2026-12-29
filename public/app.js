@@ -1,3 +1,6 @@
+// The same page at /simple is a test version: no map, live location, zones, reports or service. Its styles are at the end of style.css.
+const SIMPLE = location.pathname === '/simple', HOMEPAGE = SIMPLE ? '/simple' : '/';
+document.body.classList.toggle('simple', SIMPLE);
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const set = (el, v) => { if (el.textContent !== String(v)) el.textContent = v; };
@@ -6,6 +9,9 @@ const clockSec = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', 
 const pctOf = (t) => (t.last ? (t.last.fuelL / t.tankL) * 100 : 0);
 const routeOf = (t) => (t.route ? `${t.route.from} → ${t.route.to}` : 'No route');
 const STATUS = { moving: 'Moving', stopped: 'Stopped', offline: 'Offline', nodata: 'No GPS yet' };
+const toTop = () => { for (const id of SIMPLE ? ['detail', 'person'] : ['panel']) $(id).scrollTop = 0; };
+const statusText = (t) => (SIMPLE ? (t.driverId ? 'With a driver' : 'Free') : STATUS[t.status]);
+const statusClass = (t) => `st ${SIMPLE ? (t.driverId ? 'moving' : 'stopped') : t.status}`;
 // The server works in litres; the page shows US gallons.
 const toGal = (l) => l / 3.785412;
 const gal = (l) => `${Math.round(toGal(l)).toLocaleString('en-US')} gal`;
@@ -17,7 +23,7 @@ let filter = 'all', selected = null, hist = [], lastAlert = null, tab = 'trucks'
 /* ---------- map: to switch to Yandex or Kakao, this is the part to replace ---------- */
 const HOME = [[24.5, -125], [49.5, -66.5]]; // default view: the USA (south-west and north-east corners)
 const map = L.map('map').fitBounds(HOME);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+if (!SIMPLE) L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
 }).addTo(map);
 const trail = L.polyline([], { color: '#00463c', weight: 4, opacity: 0.75 }).addTo(map);
@@ -38,7 +44,7 @@ function dropOld() {
   }
 }
 function drawMarker(t) {
-  if (!t.last) return;
+  if (SIMPLE || !t.last) return;
   let m = markers.get(t.id);
   if (!m) {
     m = L.marker([t.last.lat, t.last.lon], {
@@ -59,13 +65,14 @@ function drawMarker(t) {
 }
 
 /* ---------- truck list ---------- */
-const FILTERS = {
+const FILTERS = SIMPLE ? { all: ['All', () => true], taken: ['With a driver', (t) => t.driverId], free: ['Free', (t) => !t.driverId], low: ['Low fuel', (t) => t.low] } : {
   all: ['All', () => true], moving: ['Moving', (t) => t.status === 'moving'], stopped: ['Stopped', (t) => t.status === 'stopped'],
   low: ['Low fuel', (t) => t.low], offline: ['Offline', (t) => t.status === 'offline' || t.status === 'nodata'],
 };
 $('filters').innerHTML = Object.keys(FILTERS).map((k) => `<button data-k="${k}" id="f-${k}"></button>`).join('');
 $('filters').onclick = (e) => { const k = e.target.dataset.k; if (k) { filter = k; drawList(); } };
 $('search').oninput = () => drawList();
+if (SIMPLE) $('search').placeholder = 'Search plate, driver or model';
 
 // Finds text anywhere, and lets plates be typed without spaces.
 const matches = (text, plate, q) => text.toLowerCase().includes(q) || (/\d/.test(q) && plate.toLowerCase().replace(/\s/g, '').includes(q.replace(/\s/g, '')));
@@ -90,12 +97,13 @@ function drawList() {
       r = { li, st: li.querySelector('.st'), route: li.querySelector('.route'), who: li.querySelector('.who'), bar: li.querySelector('i'), txt: li.querySelector('b'), looks: looks(t) };
       rows.set(t.id, r);
     }
-    const hit = FILTERS[filter][1](t) && matches(`${t.plate} ${t.driver} ${t.model} ${routeOf(t)}`, t.plate, q);
+    const hit = FILTERS[filter][1](t) && matches(`${t.plate} ${t.driver} ${t.model} ${SIMPLE ? '' : routeOf(t)}`, t.plate, q);
     r.li.hidden = !hit;
     shown += hit;
     r.li.classList.toggle('low', t.low);
-    r.st.className = `st ${t.status}`;
-    set(r.st, t.status === 'moving' ? `${Math.round(t.last.speed)} km/h` : STATUS[t.status]);
+    r.li.classList.toggle('open', t.id === selected);
+    r.st.className = statusClass(t);
+    set(r.st, !SIMPLE && t.status === 'moving' ? `${Math.round(t.last.speed)} km/h` : statusText(t));
     set(r.route, routeOf(t)); set(r.who, [t.driver, t.model].filter(Boolean).join(', '));
     r.bar.style.width = `${pctOf(t)}%`;
     set(r.txt, `${t.last ? Math.round(toGal(t.last.fuelL)) : '–'} / ${gal(t.tankL)}`);
@@ -126,8 +134,8 @@ function drawDrivers() {
     paint(r.pay, d);
     r.li.hidden = !hit;
     shown += hit;
-    r.st.className = `st ${t?.status ?? 'nodata'}`;
-    set(r.st, t ? STATUS[t.status] : 'Off duty'); set(r.truck, t ? `Truck ${t.plate}` : 'No truck right now');
+    r.st.className = t ? statusClass(t) : 'st nodata'; r.li.classList.toggle('open', person?.id === d.id);
+    set(r.st, t ? (SIMPLE ? 'Has a truck' : STATUS[t.status]) : 'Off duty'); set(r.truck, t ? `Truck ${t.plate}` : 'No truck right now');
     set(r.score, scoreText(d)); r.score.classList.toggle('poor', d.score !== null && d.score < 7);
   }
   set($('driver-count'), q || payFilter !== 'all' ? `${shown} of ${state.drivers.length} drivers` : `${state.drivers.length} drivers`);
@@ -160,7 +168,7 @@ function drawAlerts() {
   const key = alertFilter + state.alerts.map((a) => `${a.id}:${Math.round(a.litres ?? a.speed ?? 0)}`).join();
   if (key === alertKey) return;
   alertKey = key;
-  $('alert-list').innerHTML = state.alerts.filter((a) => ALERT_FILTERS[alertFilter][1]?.includes(a.type) ?? true).map((a) => {
+  $('alert-list').innerHTML = state.alerts.filter((a) => !SIMPLE || ALERT_FILTERS.fuel[1].includes(a.type)).filter((a) => ALERT_FILTERS[alertFilter][1]?.includes(a.type) ?? true).map((a) => {
     const [k, d] = alertText(a), t = state.trucks.find((x) => x.id === a.truckId);
     return `<li><button class="${a.type}" data-id="${esc(a.truckId)}"><div class="top"><span class="kind">${k}</span><span class="sub">${clock(a.ts)}</span></div>
       <div>${esc(t?.plate)}: ${esc(d)}</div></button></li>`;
@@ -181,7 +189,7 @@ for (const n of TABS) $(`tab-${n}`).onclick = () => {
   if (person) person = null;
   if (selected) close();
   tab = n;
-  $('panel').scrollTop = 0;
+  toTop(); $('overview').scrollTop = 0;
   for (const m of TABS) { $(m).hidden = m !== n; $(`tab-${m}`).setAttribute('aria-pressed', m === n); }
   onTab();
 };
@@ -194,26 +202,26 @@ async function select(id) {
   person = null;
   $('detail').innerHTML = `<button class="back" id="back">← ${BACK[tab]}</button>
     <div class="top"><h2>${esc(t.plate)}</h2><span class="st" id="d-st"></span></div><div class="sub" id="d-route"></div>
-    <div title="Double-click to open the list">${sideView(t)}</div>
+    <div${SIMPLE ? '' : ' title="Double-click to open the list"'}>${sideView(t)}</div>
     ${t.last ? `<svg class="tank" viewBox="0 0 360 120" role="img" aria-label="Fuel tank level">
       <defs><clipPath id="tc"><rect x="6" y="14" width="348" height="98" rx="26"/></clipPath>
       <linearGradient id="sh" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".45"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient></defs>
       <rect x="282" y="3" width="36" height="14" rx="3" fill="#56645f"/>
       <g clip-path="url(#tc)"><rect width="360" height="120" fill="#dfe6e3"/><rect id="d-fill" width="360" height="98" y="112"/><rect width="360" height="120" fill="url(#sh)"/></g>
       <rect x="6" y="14" width="348" height="98" rx="26" fill="none" stroke="#56645f" stroke-width="3"/>
-      <path d="M90 14v98M270 14v98" stroke="#56645f" stroke-width="5" opacity=".55"/></svg>` : '<p class="gap">No GPS tracker is connected to this truck. You can still hand it to drivers and charge them for fuel.</p>'}
+      <path d="M90 14v98M270 14v98" stroke="#56645f" stroke-width="5" opacity=".55"/></svg>` : `<p class="gap">${SIMPLE ? 'No fuel sensor is connected to this truck.' : 'No GPS tracker is connected to this truck.'} You can still hand it to drivers and charge them for fuel.</p>`}
     <div class="big"${t.last ? '' : ' hidden'}><span id="d-l"></span> <small>of ${gal(t.tankL)}, <span id="d-p"></span></small></div>
     ${peopleHtml(t)}
     <h3>Truck details</h3>${isManager() ? '<div class="acts"><button id="edit-truck">Change or remove truck</button></div>' : ''}
-    <dl><div><dt>Diesel tank capacity</dt><dd>${gal(t.tankL)}</dd></div><div><dt>DEF tank capacity</dt><dd>${gal(t.defL)}</dd></div><div><dt>DEF level</dt><dd id="d-def"></dd></div><div><dt>Model</dt><dd>${esc(t.model || '–')}</dd></div><div><dt>Speed</dt><dd id="d-sp"></dd></div><div><dt>Range left (rough)</dt><dd id="d-r"></dd></div>
+    <dl><div><dt>Diesel tank capacity</dt><dd>${gal(t.tankL)}</dd></div><div><dt>DEF tank capacity</dt><dd>${gal(t.defL)}</dd></div><div><dt>DEF level</dt><dd id="d-def"></dd></div><div><dt>Model</dt><dd>${esc(t.model || '–')}</dd></div><div class="gps"><dt>Speed</dt><dd id="d-sp"></dd></div><div><dt>Range left (rough)</dt><dd id="d-r"></dd></div>
       <div><dt>Driver</dt><dd id="d-dr"></dd></div><div><dt>Phone</dt><dd id="d-ph"></dd></div>
-      <div><dt>Last signal</dt><dd id="d-t"></dd></div>
-      <div><dt>Odometer</dt><dd id="d-o"></dd></div><div><dt>Truck safety score (7 days)</dt><dd id="d-s"></dd></div></dl>
-    ${!t.last ? '' : `${replayHtml()}
+      <div class="gps"><dt>Last signal</dt><dd id="d-t"></dd></div>
+      <div><dt>Odometer</dt><dd id="d-o"></dd></div><div class="gps"><dt>Truck safety score (7 days)</dt><dd id="d-s"></dd></div></dl>
+    ${!t.last ? '' : `<div class="gps">${replayHtml()}</div>
     <h3>Fuel in the last 12 hours (gallons)</h3><div id="chart"><svg id="plot" role="img" aria-label="Fuel level over the last 12 hours"></svg><div id="tip" hidden></div></div>
-    <details id="tbl"><summary>Show as table</summary><table><thead><tr><th>Time</th><th>Fuel</th><th>Speed</th></tr></thead><tbody id="d-rows"></tbody></table></details>`}
+    <details id="tbl"><summary>Show as table</summary><table><thead><tr><th>Time</th><th>Fuel</th>${SIMPLE ? '' : '<th>Speed</th>'}</tr></thead><tbody id="d-rows"></tbody></table></details>`}
     ${t.demo && isManager() ? '<button class="steal" id="steal">Simulate fuel theft on this truck</button>' : ''}`;
-  $('panel').scrollTop = 0;
+  toTop();
   $('back').onclick = close;
   if (t.last) wireReplay();
   wirePeople(); loadPeople(); layout();
@@ -230,16 +238,16 @@ async function select(id) {
     setTimeout(() => { b.disabled = false; b.textContent = 'Simulate fuel theft on this truck'; }, 20000);
   };
   $('back').focus({ preventScroll: true });
-  if (t.last) map.setView([t.last.lat, t.last.lon], Math.max(map.getZoom(), 14));
-  follow = true;
+  if (!SIMPLE && t.last) map.setView([t.last.lat, t.last.lon], Math.max(map.getZoom(), 14));
+  follow = !SIMPLE;
   draw();
   await loadHistory();
 }
 function leaveTruck() { endReplay(); selected = null; hist = []; trail.setLatLngs([]); $('detail').innerHTML = ''; }
 function close(stay) {
   const id = selected;
-  leaveTruck(); $('panel').scrollTop = 0;
-  layout(); draw(); if (stay !== true) map.fitBounds(HOME);
+  leaveTruck(); toTop();
+  layout(); draw(); if (stay !== true && !SIMPLE) map.fitBounds(HOME);
   rows.get(id)?.li.firstChild.focus({ preventScroll: stay === true });
 }
 // Pressing a truck picture a second time brings the list back; the map stays where it is.
@@ -252,7 +260,7 @@ function pressTruck(id) {
 }
 map.on('click', () => { if (!tool && selected && quick()) close(true); });
 map.getContainer().addEventListener('dblclick', (e) => { if (!tool && (quick() || e.target.closest('.mk'))) e.stopImmediatePropagation(); }, true);
-$('detail').addEventListener('dblclick', (e) => { if (e.target.closest('svg.side')) close(true); });
+$('detail').addEventListener('dblclick', (e) => { if (e.target.closest('svg.side') && !$('overview').offsetParent) close(true); });
 addEventListener('keydown', (e) => { if (e.key !== 'Escape' || $('editor').open) return; if (tool) setTool(null); else if (person) closePerson(); else if (selected) close(); });
 
 async function loadHistory() {
@@ -266,10 +274,10 @@ function drawDetail() {
   const t = state.trucks.find((x) => x.id === selected);
   if (!t) return;
   $('detail').classList.toggle('low', t.low);
-  $('d-st').className = `st ${t.status}`;
+  $('d-st').className = statusClass(t);
   set($('d-def'), t.last?.defPct == null ? 'No sensor' : `${Math.round(t.last.defPct)}%`);
   set($('d-dr'), t.driver); set($('d-ph'), t.phone || '–');
-  set($('d-st'), STATUS[t.status]); set($('d-route'), routeOf(t));
+  set($('d-st'), statusText(t)); set($('d-route'), routeOf(t));
   set($('d-o'), `${Math.round(t.odometer).toLocaleString('en-US')} km`);
   set($('d-s'), t.score === null ? '–' : `${t.score.toFixed(1)} of 10`);
   if (!t.last) { for (const k of ['d-sp', 'd-r', 'd-t']) set($(k), '–'); set($('d-l'), '–'); set($('d-p'), 'no reading yet'); return; }
@@ -298,7 +306,7 @@ function drawTable() {
   const key = selected + pick.map((x) => x.ts);
   if (key === tableKey) return;
   tableKey = key;
-  $('d-rows').innerHTML = pick.map((x) => `<tr><td>${clock(x.ts)}</td><td>${gal(x.fuelL)}</td><td>${Math.round(x.speed)} km/h</td></tr>`).join('');
+  $('d-rows').innerHTML = pick.map((x) => `<tr><td>${clock(x.ts)}</td><td>${gal(x.fuelL)}</td>${SIMPLE ? '' : `<td>${Math.round(x.speed)} km/h</td>`}</tr>`).join('');
 }
 
 let hover = null;
@@ -333,7 +341,8 @@ function draw() {
   dropOld();
   if (selected && !state.trucks.some((t) => t.id === selected)) { leaveTruck(); layout(); } // someone else removed it
   state.trucks.forEach(drawMarker);
-  if (selected) drawDetail(); else { drawList(); drawDrivers(); }
+  if (selected) drawDetail();
+  if (!selected || SIMPLE) { drawList(); drawDrivers(); }
   drawAlerts(); drawExtra();
 }
 let ever = false;
@@ -341,7 +350,7 @@ function connect() { // called once everything is ready
   const es = new EventSource('/api/stream');
   es.onmessage = (e) => {
     state = JSON.parse(e.data);
-    set($('mode'), state.demo ? state.trucks.some((t) => !t.demo) ? 'Some trucks are samples' : 'Demo with simulated trucks, moving in real time' : '');
+    set($('mode'), SIMPLE ? 'Test version without the map' : state.demo ? state.trucks.some((t) => !t.demo) ? 'Some trucks are samples' : 'Demo with simulated trucks, moving in real time' : '');
     set($('conn'), `Live, ${clockSec(state.now)}`);
     $('conn').classList.remove('lost');
     $('storage').hidden = state.storage === 'ok';
@@ -350,6 +359,6 @@ function connect() { // called once everything is ready
   };
   es.onopen = () => { if (ever && selected) loadHistory(); ever = true; };
   es.onerror = async () => { $('conn').textContent = 'Connection lost, retrying…'; $('conn').classList.add('lost');
-    if ((await fetch('/api/me').catch(() => null))?.status === 401) location.replace('/'); // signed out or removed
+    if ((await fetch('/api/me').catch(() => null))?.status === 401) location.replace(HOMEPAGE); // signed out or removed
   };
 }

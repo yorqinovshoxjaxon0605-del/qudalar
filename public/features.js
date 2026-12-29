@@ -154,7 +154,7 @@ $('service-form').onsubmit = async (e) => {
 
 /* ---------- settings ---------- */
 const KINDS = { drain: 'Possible fuel theft', refuel: 'Refuelling', low: 'Low fuel', offline: 'No signal', speeding: 'Speeding', zone: 'Entering or leaving a zone', stop: 'Long stop', service: 'Service due' };
-$('notify').innerHTML = Object.entries(KINDS).map(([k, v]) => `<label class="check"><input type="checkbox" id="nt-${k}"> ${v}</label>`).join('');
+$('notify').innerHTML = Object.entries(KINDS).map(([k, v]) => `<label class="check${['drain', 'refuel', 'low'].includes(k) ? '' : ' gps'}"><input type="checkbox" id="nt-${k}"> ${v}</label>`).join('');
 function fillSettings() {
   const s = state.settings;
   $('st-speed').value = s.speedLimit; $('st-stop').value = s.stopMinutes; $('st-low').value = s.lowPct; $('st-def').value = s.defPrice; $('st-basis').value = s.chargeBasis;
@@ -302,7 +302,7 @@ function showReplay() {
 /* ---------- putting it together ---------- */
 // The report covers the map, but only while the Reports page itself is showing.
 function layout() {
-  $('overview').hidden = !!(selected || person); $('detail').hidden = !selected || !!person; $('person').hidden = !person;
+  $('overview').hidden = !SIMPLE && !!(selected || person); $('detail').hidden = !selected || !!person; $('person').hidden = !person; $('hint').hidden = !['trucks', 'drivers', 'alerts'].includes(tab);
   $('report').hidden = !(tab === 'reports' && !selected && !person && report); $('tools').hidden = !$('report').hidden;
 }
 function onTab() {

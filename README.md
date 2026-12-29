@@ -12,6 +12,8 @@ To choose the first ID yourself (needed on hosts that wipe the disk), set `ADMIN
 
 `npm test` checks the alert rules.
 
+`/simple` shows the same data without the map, live location, zones, reports and service (a test version).
+
 ## Where things are
 
 - `data/trucks.json`, `data/drivers.json`: the lists for the very first start only (tank sizes in litres; the page shows US gallons). After that managers add, change and remove trucks and drivers in the page

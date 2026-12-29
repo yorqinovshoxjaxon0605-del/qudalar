@@ -340,6 +340,6 @@ http.createServer(async (req, res) => {
       return req.on('close', () => clients.delete(res));
     }
     if (path.startsWith('/leaflet/')) return file(res, join(root, 'node_modules/leaflet/dist'), path.slice(9));
-    return file(res, join(root, 'public'), path === '/' ? (me ? 'index.html' : 'login.html') : path);
+    return file(res, join(root, 'public'), path === '/' || path === '/simple' ? (me ? 'index.html' : 'login.html') : path);
   } catch (e) { console.error(e); if (!res.headersSent) e instanceof URIError ? reply(res, 400, { error: 'bad request' }) : reply(res, 500, { error: 'Something went wrong and the change may not be saved. Try again.' }); }
 }).listen(PORT, HOST, () => console.log(`Qudalar (${LIVE ? 'live' : 'demo'}) on http://localhost:${PORT}`));

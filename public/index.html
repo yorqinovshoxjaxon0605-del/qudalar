@@ -15,6 +15,7 @@
   <p id="mode"></p>
   <p id="conn" role="status">Connecting…</p>
   <p id="who"></p>
+  <a id="full" href="/">Full version</a>
   <button id="sign-out">Sign out</button>
 </header>
 <p id="storage" role="alert" hidden></p>
@@ -23,9 +24,9 @@
     <button id="tab-trucks" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h11v10H2zM13 9h4l4 4v3h-8M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></svg>Trucks</button>
     <button id="tab-drivers" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-5 4-7 8-7s8 2 8 7"/></svg>Drivers</button>
     <button id="tab-alerts" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V10a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/></svg>Alerts</button>
-    <button id="tab-zones" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l7-4 9 6-3 11-11-2z"/></svg>Zones</button>
-    <button id="tab-reports" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V4M4 21h17M9 17v-6M13 17V7M17 17v-4"/></svg>Reports</button>
-    <button id="tab-service" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6a5 5 0 0 1-7 6l-7 8-3-3 8-7a5 5 0 0 1 6-7l-3 3 3 3z"/></svg>Service<b id="n-service" class="count" hidden></b></button>
+    <button id="tab-zones" class="gps" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l7-4 9 6-3 11-11-2z"/></svg>Zones</button>
+    <button id="tab-reports" class="gps" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V4M4 21h17M9 17v-6M13 17V7M17 17v-4"/></svg>Reports</button>
+    <button id="tab-service" class="gps" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6a5 5 0 0 1-7 6l-7 8-3-3 8-7a5 5 0 0 1 6-7l-3 3 3 3z"/></svg>Service<b id="n-service" class="count" hidden></b></button>
     <button id="tab-settings" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg>Settings</button>
     <button id="tab-users" class="edit" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 10a5 5 0 1 0-4 4l2 2h3v3h3v2h3v-4zM8 8.5h.01"/></svg>Users</button>
   </nav>
@@ -85,8 +86,8 @@
       <div id="settings" class="pad" hidden>
         <h2>Settings</h2>
         <form id="settings-form">
-          <label>Speed limit (km/h) <input id="st-speed" type="number" min="20" max="200" required></label>
-          <label>Long stop after (minutes) <input id="st-stop" type="number" min="5" max="10080" required></label>
+          <label class="gps">Speed limit (km/h) <input id="st-speed" type="number" min="20" max="200" required></label>
+          <label class="gps">Long stop after (minutes) <input id="st-stop" type="number" min="5" max="10080" required></label>
           <label>Low fuel below (%) <input id="st-low" type="number" min="1" max="60" required></label>
           <label>DEF price ($ per gallon) <input id="st-def" type="number" min="0" max="100" step="0.01" required></label>
           <label>Drivers pay for fuel missing from <select id="st-basis"><option value="pickup">The level at pick-up</option><option value="full">A full tank</option></select></label>
@@ -111,6 +112,7 @@
         <ul id="user-list"></ul>
       </div>
     </div>
+    <p id="hint">Choose a truck or a driver from the list.</p>
     <div id="detail" hidden></div>
     <div id="person" hidden></div>
   </section>

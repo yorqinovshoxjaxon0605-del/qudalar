@@ -118,3 +118,16 @@ fieldset{border:1px solid var(--line);border-radius:6px;padding:6px 14px 10px;ma
 @media(max-height:680px){#nav button{padding-block:5px 4px;gap:1px}#nav svg{width:20px;height:20px}}
 @media print{header,#nav,#panel,#tools,#toast,#map,.acts,#report td button{display:none!important}html,body{height:auto}main,#stage{display:block}#report{position:static;overflow:visible;padding:0}.scroll{overflow:visible}#report th,#report td{white-space:normal;font-size:11px}}
 @media(prefers-reduced-motion:reduce){.glide .leaflet-marker-icon{transition:none}}
+#hint,#full{display:none}
+/* The test version at /simple: the list stays on the left and the chosen truck or driver opens beside it. */
+.simple .gps,.simple #stage,.simple #d-route,.simple .route,.simple .score,.simple #alert-filters{display:none!important}
+.simple #full{display:inline;color:#fff}
+.simple main{grid-template-columns:84px minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.simple #panel{grid-area:1/2;display:grid;grid-template-columns:400px minmax(0,1fr);overflow:hidden;border:0}
+.simple #overview{overflow-y:auto;border-right:1px solid var(--line)}
+.simple #detail,.simple #person,.simple #hint{grid-column:2;grid-row:1;overflow-y:auto;padding:0 max(24px,calc((100% - 720px)/2)) 32px}
+.simple #hint{display:block;place-self:center;color:var(--mute);padding:24px;margin:0}
+.simple #hint:has(~:not([hidden])){display:none}
+.simple li.open>button{background:#e4efeb}
+.simple #detail .side,.simple .tank{max-width:460px;cursor:auto}
+@media(max-width:900px){.simple main{grid-template-columns:68px minmax(0,1fr)}.simple #panel{grid-template-columns:minmax(0,1fr);border:0}.simple #overview{border:0}.simple #hint,.simple #overview:has(~:is(#detail,#person):not([hidden])){display:none}.simple #detail,.simple #person{grid-column:1;padding:0 16px 24px}}

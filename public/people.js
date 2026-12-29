@@ -49,7 +49,7 @@ function wirePeople() {
 async function openPerson(id, truckId = null) {
   person = { id, truckId }; personShifts = null; dropOpen = null;
   layout(); drawPerson();
-  $('panel').scrollTop = 0;
+  toTop();
   $('p-back').focus({ preventScroll: true });
   await loadPerson();
 }
@@ -61,7 +61,7 @@ async function loadPerson() {
 function closePerson() {
   const p = person;
   person = null; dropOpen = null; layout(); draw();
-  $('panel').scrollTop = 0;
+  toTop();
   if (selected) $('people').querySelector(`[data-person="${CSS.escape(p.id)}"]`)?.focus();
   else driverRows.get(p.id)?.li.firstChild.focus();
 }
@@ -73,16 +73,16 @@ function turnCard(s) {
     next = lost > 15 ? `<p class="gap warn"><b>${gal(lost)} missing</b> before the next driver. ${who}.</p>` : lost < -15 ? `<p class="gap">Refuelled by ${gal(-lost)} while waiting. ${who}.</p>` : `<p class="gap">No fuel missing. ${who}.</p>`;
   }
   return `<li class="turn-card" data-turn="${esc(s.id)}">${person.truckId ? '' : `${here ? `<button class="tlink" data-truck="${esc(t.id)}">Truck ${esc(t.plate)}</button>` : `<b>Truck ${esc(t.plate)}</b> <span class="sub">(removed)</span>`}`}
-    <div class="hand"><div><span class="sub">Took it</span><b>${gal(s.fuelFrom)}</b><span class="sub">${pct(s.fuelFrom)} full</span><span>${day(s.from)}</span><span class="sub">${esc(placeName(s.atFrom))}</span></div>
+    <div class="hand"><div><span class="sub">Took it</span><b>${gal(s.fuelFrom)}</b><span class="sub">${pct(s.fuelFrom)} full</span><span>${day(s.from)}</span><span class="sub">${SIMPLE ? '' : esc(placeName(s.atFrom))}</span></div>
       <div class="diff"><span class="sub">Difference</span>${s.measured ? `<b class="${diff < 0 ? 'down' : 'up'}">${signed(diff)}</b>` : '<b>–</b>'}</div>
-      <div><span class="sub">${open ? 'Still driving' : 'Dropped it'}</span><b>${s.measured ? gal(s.fuelTo) : '–'}</b><span class="sub">${s.measured ? `${pct(s.fuelTo)} full` : 'Not entered yet'}</span><span>${open ? 'Now' : day(s.to)}</span><span class="sub">${esc(placeName(s.atTo))}</span></div></div>
+      <div><span class="sub">${open ? 'Still driving' : 'Dropped it'}</span><b>${s.measured ? gal(s.fuelTo) : '–'}</b><span class="sub">${s.measured ? `${pct(s.fuelTo)} full` : 'Not entered yet'}</span><span>${open ? 'Now' : day(s.to)}</span><span class="sub">${SIMPLE ? '' : esc(placeName(s.atTo))}</span></div></div>
     ${s.manual ? '<p class="sub">No GPS on this truck: the levels were typed in by hand.</p>' : `<dl><div><dt>Used for driving</dt><dd>${gal(s.usedL)}</dd></div><div><dt>Refuelled</dt><dd>${gal(s.refuelL)}</dd></div>
       <div><dt>Possible theft</dt><dd${s.drainL ? ' class="down"' : ''}>${gal(s.drainL)}</dd></div><div><dt>Distance</dt><dd>${kmText(km)}</dd></div></dl>`}${next}<div class="charge">${chargeHtml(s)}</div></li>`;
 }
 function drawPerson() {
   const d = driverOf(person.id) ?? { ...goneDriver(person.id), left: true, name: goneDriver(person.id)?.name ?? person.id, phone: goneDriver(person.id)?.phone, truckId: null, score: null, km: 0, due: 0, unchecked: 0 }, only = person.truckId;
   $('person').innerHTML = `<button class="back" id="p-back">← ${only ? esc(plateOf(only)) : BACK[tab]}</button>
-    <h2>${esc(d.name)}</h2><div id="p-pay"></div><p class="sub">Phone ${esc(d.phone || 'not entered')}. ${scoreText(d)}.</p>${d.left ? '<p class="sub">This driver was removed from the list.</p>' : isManager() ? '<div class="acts"><button id="edit-driver">Change or remove driver</button></div>' : ''}
+    <h2>${esc(d.name)}</h2><div id="p-pay"></div><p class="sub">Phone ${esc(d.phone || 'not entered')}.${SIMPLE ? '' : ` ${scoreText(d)}.`}</p>${d.left ? '<p class="sub">This driver was removed from the list.</p>' : isManager() ? '<div class="acts"><button id="edit-driver">Change or remove driver</button></div>' : ''}
     <p>${d.truckId ? `Driving <button class="tlink" data-truck="${esc(d.truckId)}">${esc(plateOf(d.truckId))}</button> now` : 'Not in a truck right now'}</p>
     <h3>${only ? `Turns with truck ${esc(plateOf(only))}` : 'All turns'}</h3>${only ? '<div class="acts"><button id="p-all">Show all trucks</button></div>' : ''}
     <ul id="p-turns">${personShifts === null ? '<li class="none">Loading…</li>' : personShifts.map(turnCard).join('') || '<li class="none">No turns in the stored period.</li>'}</ul>`;
@@ -136,10 +136,10 @@ $('user-list').onclick = async (e) => {
 };
 
 /* ---------- start ---------- */
-$('sign-out').onclick = async () => { await api('POST', '/api/logout', {}).catch(() => {}); location.replace('/'); };
+$('sign-out').onclick = async () => { await api('POST', '/api/logout', {}).catch(() => {}); location.replace(HOMEPAGE); };
 const start = () => api('GET', '/api/me').then((u) => {
   me = u;
   set($('who'), u.name);
   document.body.classList.toggle('viewer', !isManager());
   connect();
-}).catch(() => location.replace('/'));
+}).catch(() => location.replace(HOMEPAGE));

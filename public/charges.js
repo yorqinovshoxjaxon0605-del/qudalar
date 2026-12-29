@@ -86,8 +86,8 @@ function drawFound() {
   found.hidden = !q;
   if (!q) return;
   const people = state.drivers.filter((d) => matches(`${d.name} ${d.phone}`, '', q)).slice(0, 8), trucks = state.trucks.filter((t) => matches(`${t.plate} ${t.model}`, t.plate, q)).slice(0, 5);
-  found.innerHTML = people.map((d) => { const t = state.trucks.find((x) => x.id === d.truckId); return `<li><button data-person="${esc(d.id)}"><span class="top"><b>${esc(d.name)}</b>${payHtml(d)}</span><span class="sub">${t ? `${STATUS[t.status]}, truck ${esc(t.plate)}` : 'Off duty'}</span></button></li>`; }).join('')
-    + trucks.map((t) => `<li><button data-truck="${esc(t.id)}"><span class="top"><b>Truck ${esc(t.plate)}</b><span class="st ${t.status}">${STATUS[t.status]}</span></span><span class="sub">${esc(t.driver)}, ${esc(t.model)}</span></button></li>`).join('')
+  found.innerHTML = people.map((d) => { const t = state.trucks.find((x) => x.id === d.truckId); return `<li><button data-person="${esc(d.id)}"><span class="top"><b>${esc(d.name)}</b>${payHtml(d)}</span><span class="sub">${t ? `${SIMPLE ? 'Now driving' : STATUS[t.status]}, truck ${esc(t.plate)}` : 'Off duty'}</span></button></li>`; }).join('')
+    + trucks.map((t) => `<li><button data-truck="${esc(t.id)}"><span class="top"><b>Truck ${esc(t.plate)}</b><span class="${statusClass(t)}">${statusText(t)}</span></span><span class="sub">${esc(t.driver)}, ${esc(t.model)}</span></button></li>`).join('')
     || '<li class="none">Nothing found. Try part of a name, a phone number or a truck number.</li>';
 }
 find.oninput = find.onfocus = drawFound;
