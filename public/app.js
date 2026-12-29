@@ -44,7 +44,7 @@ function drawMarker(t) {
     m = L.marker([t.last.lat, t.last.lon], {
       title: t.plate, alt: t.plate,
       icon: L.divIcon({ className: 'mk', iconSize: [36, 36], html: `<svg viewBox="-50 -50 100 100">${topView(t)}</svg><span><b class="st"></b>${esc(t.plate)}</span>` }),
-    }).addTo(map).on('click', (e) => (tool ? toolClick(e.latlng) : select(t.id)));
+    }).addTo(map).on('click', (e) => (tool ? toolClick(e.latlng) : pressTruck(t.id)));
     m.looks = looks(t);
     markers.set(t.id, m);
   }
@@ -194,7 +194,7 @@ async function select(id) {
   person = null;
   $('detail').innerHTML = `<button class="back" id="back">← ${BACK[tab]}</button>
     <div class="top"><h2>${esc(t.plate)}</h2><span class="st" id="d-st"></span></div><div class="sub" id="d-route"></div>
-    ${sideView(t)}
+    <div title="Double-click to open the list">${sideView(t)}</div>
     ${t.last ? `<svg class="tank" viewBox="0 0 360 120" role="img" aria-label="Fuel tank level">
       <defs><clipPath id="tc"><rect x="6" y="14" width="348" height="98" rx="26"/></clipPath>
       <linearGradient id="sh" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".45"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient></defs>
@@ -236,12 +236,23 @@ async function select(id) {
   await loadHistory();
 }
 function leaveTruck() { endReplay(); selected = null; hist = []; trail.setLatLngs([]); $('detail').innerHTML = ''; }
-function close() {
+function close(stay) {
   const id = selected;
   leaveTruck(); $('panel').scrollTop = 0;
-  layout(); draw(); map.fitBounds(HOME);
-  rows.get(id)?.li.firstChild.focus();
+  layout(); draw(); if (stay !== true) map.fitBounds(HOME);
+  rows.get(id)?.li.firstChild.focus({ preventScroll: stay === true });
 }
+// Pressing a truck picture a second time brings the list back; the map stays where it is.
+// The first press moves the map, so the second of a quick pair can land beside the truck.
+let pressed = 0;
+const quick = () => Date.now() - pressed < 600;
+function pressTruck(id) {
+  if (id === selected && !$('detail').hidden) { close(true); return; }
+  pressed = Date.now(); select(id);
+}
+map.on('click', () => { if (!tool && selected && quick()) close(true); });
+map.getContainer().addEventListener('dblclick', (e) => { if (!tool && (quick() || e.target.closest('.mk'))) e.stopImmediatePropagation(); }, true);
+$('detail').addEventListener('dblclick', (e) => { if (e.target.closest('svg.side')) close(true); });
 addEventListener('keydown', (e) => { if (e.key !== 'Escape' || $('editor').open) return; if (tool) setTool(null); else if (person) closePerson(); else if (selected) close(); });
 
 async function loadHistory() {
