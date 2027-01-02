@@ -34,8 +34,9 @@
     <div id="overview">
       <div id="trucks">
         <input id="search" type="search" placeholder="Search plate, driver or city" aria-label="Search trucks">
+        <select id="company" aria-label="Company" hidden><option value="*">All companies</option></select>
         <div id="filters" class="chips"></div>
-        <button id="add-truck" class="add edit">+ Add truck</button>
+        <div class="adds edit"><button id="add-truck" class="add">+ Add truck</button><button id="import-trucks" class="add">Add from Excel</button></div>
         <ul id="list"></ul>
         <p id="empty" hidden>No trucks to show.</p>
       </div>
@@ -70,14 +71,14 @@
           <button class="main">Show report</button>
         </form>
         <p id="report-msg" class="msg" role="status"></p>
-        <p class="sub">The last 7 days are kept. The safety score starts at 10; speeding costs 2 points and harsh driving 1 point per 100 km.</p>
+        <p class="sub">The last 7 days are kept. The safety score starts at 10; speeding costs 2 points and harsh driving 1 point for every 62 miles.</p>
       </div>
       <div id="service" class="pad" hidden>
         <h2>Service</h2>
         <form id="service-form" class="edit">
           <label>Truck <select id="service-truck"></select></label>
           <label>Work <input id="service-name" maxlength="60" placeholder="Oil change, tires, brakes" required></label>
-          <label>Repeat every (km) <input id="service-km" type="number" min="100" max="500000" value="40000" required></label>
+          <label>Repeat every (miles) <input id="service-km" type="number" min="100" max="300000" value="25000" required></label>
           <button class="main">Add service plan</button>
         </form>
         <p id="service-msg" class="msg" role="status"></p>
@@ -86,7 +87,7 @@
       <div id="settings" class="pad" hidden>
         <h2>Settings</h2>
         <form id="settings-form">
-          <label class="gps">Speed limit (km/h) <input id="st-speed" type="number" min="20" max="200" required></label>
+          <label class="gps">Speed limit (mph) <input id="st-speed" type="number" min="13" max="124" required></label>
           <label class="gps">Long stop after (minutes) <input id="st-stop" type="number" min="5" max="10080" required></label>
           <label>Low fuel below (%) <input id="st-low" type="number" min="1" max="60" required></label>
           <label>DEF price ($ per gallon) <input id="st-def" type="number" min="0" max="100" step="0.01" required></label>
@@ -132,5 +133,6 @@
 <script src="/people.js"></script>
 <script src="/charges.js"></script>
 <script src="/fleet.js"></script>
+<script src="/sheet.js"></script>
 </body>
 </html>

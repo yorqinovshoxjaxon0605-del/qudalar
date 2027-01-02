@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Fleet } from './lib/fleet.js';
+import { mergeTrucks } from './lib/store.js';
 import { Prices } from './lib/prices.js';
 import { quote } from './lib/charge.js';
 import { DEFAULTS, Store, emptyState, checkZone, checkService, checkSettings, checkTruck, checkDriver } from './lib/store.js';
@@ -73,14 +74,25 @@ async function persist() {
 }
 
 const clients = new Map(); // open live connections and the user behind each
-// Phone numbers are only for managers.
-const hide = (x) => ({ ...x, phone: 'Hidden' });
+// Phone numbers and VINs are only for managers.
+const hide = (x) => ({ ...x, phone: 'Hidden', ...(x.vin ? { vin: 'Hidden' } : {}) });
 const view = (role) => {
   const s = { ...fleet.snapshot(), demo: !!sim?.sims.length, sample: [...store.state.trucks, ...store.state.drivers].some((x) => x.demo), diesel: prices.at(Date.now()), storage };
-  return role === 'manager' ? s : { ...s, trucks: s.trucks.map(hide), drivers: s.drivers.map(hide), gone: { ...s.gone, drivers: s.gone.drivers.map(hide) } };
+  return role === 'manager' ? s : { ...s, trucks: s.trucks.map(hide), drivers: s.drivers.map(hide), gone: { trucks: s.gone.trucks.map(hide), drivers: s.gone.drivers.map(hide) } };
 };
 const frame = (role) => `data: ${JSON.stringify(view(role))}\n\n`;
-const broadcast = () => { const f = {}; for (const [c, u] of clients) c.write(f[u.role] ??= frame(u.role)); };
+// A new page gets everything once (frame). After that only what changed is sent: most of a large fleet stands still.
+const sent = {};
+function changes(role) {
+  const { now, trucks, ...rest } = view(role), old = (sent[role] ??= { keys: {}, trucks: new Map(), ids: '' }), out = { patch: true, now };
+  for (const [k, v] of Object.entries(rest)) { const j = JSON.stringify(v ?? null); if (old.keys[k] !== j) { old.keys[k] = j; (out.set ??= {})[k] = v ?? null; } }
+  const ids = trucks.map((t) => t.id), fresh = new Map(trucks.map((t) => [t.id, JSON.stringify(t)])), moved = trucks.filter((t) => old.trucks.get(t.id) !== fresh.get(t.id));
+  if (moved.length) out.trucks = moved;
+  if (old.ids !== ids.join()) { old.ids = ids.join(); out.ids = ids; }
+  old.trucks = fresh;
+  return `data: ${JSON.stringify(out)}\n\n`;
+}
+const broadcast = () => { const f = {}; for (const [c, u] of clients) c.write(f[u.role] ??= changes(u.role)); };
 
 if (!LIVE) {
   const now = Date.now();
@@ -130,9 +142,9 @@ for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, async () => { /
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const reply = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
 
-async function body(req) {
+async function body(req, max = 10_000) {
   let s = '';
-  for await (const c of req) { s += c; if (s.length > 10_000) throw new Error('too large'); }
+  for await (const c of req) { s += c; if (s.length > max) throw new Error('too large'); }
   return JSON.parse(s);
 }
 
@@ -176,6 +188,17 @@ async function editUsers(method, path, req, me) {
 
 // Trucks and drivers. Answers like edit() below.
 async function editFleet(method, path, req) {
+  if (method === 'POST' && path === '/api/trucks/import') {
+    const s = store.state, b = await body(req, 500_000).catch(() => null), m = mergeTrucks(b?.trucks, s.trucks);
+    if (typeof m === 'string') return [400, { error: m }];
+    if (s.trucks.length + m.add.length > 1000) return [400, { error: 'too many; remove some first' }];
+    if (!b.preview) {
+      for (const x of m.change) fleet.changeTruck(x.id, x.clean);
+      for (const x of m.add) fleet.addTruck({ id: `t${s.nextId++}`, ...x });
+      await persist(); broadcast();
+    }
+    return [200, { added: m.add.length, changed: m.change.map((x) => ({ plate: x.clean.plate, diff: x.diff })), same: m.same, missing: m.missing }];
+  }
   const [, kind, id] = path.match(/^\/api\/(trucks|drivers)(?:\/(\w+))?$/) ?? [];
   if (!kind) return null;
   const s = store.state, isTruck = kind === 'trucks', done = async (code, out) => { await persist(); broadcast(); return [code, out]; };
@@ -197,6 +220,7 @@ async function editFleet(method, path, req) {
   if (method !== 'POST') return null;
   const clean = (isTruck ? checkTruck : checkDriver)(await body(req).catch(() => null), s[kind], id);
   if (typeof clean === 'string') return [400, { error: clean }];
+  if (isTruck && id && !clean.tankL && fleet.trucks.get(id).info.tankL) return [400, { error: 'Enter the diesel tank size.' }];
   if (id) return done(200, isTruck ? fleet.changeTruck(id, clean) : fleet.changeDriver(id, clean));
   if (s[kind].length >= 1000) return [400, { error: 'too many; remove some first' }];
   const x = { id: `${isTruck ? 't' : 'd'}${s.nextId++}`, ...clean };
@@ -277,6 +301,7 @@ http.createServer(async (req, res) => {
         if (!fleet.trucks.has(dr[1])) return reply(res, 404, { error: 'unknown truck' });
         if (driverId !== null && !fleet.drivers.has(driverId)) return reply(res, 400, { error: 'unknown driver' });
         const t = fleet.trucks.get(dr[1]);
+        if (driverId && driverId !== t.driverId && !t.info.tankL) return reply(res, 400, { error: 'Enter the diesel tank size of this truck first. Without it the charge cannot be counted.' });
         if (driverId && driverId !== t.driverId && !t.last && !(pct(dieselPct) && pct(defPct))) return reply(res, 400, { error: 'This truck has no GPS yet. Enter the diesel and DEF levels at pick-up, from 0 to 100 percent.' });
         sim?.assign(dr[1], driverId);
         fleet.setDriver(dr[1], driverId, { dieselPct, defPct });

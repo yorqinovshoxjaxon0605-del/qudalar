@@ -6,15 +6,19 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const set = (el, v) => { if (el.textContent !== String(v)) el.textContent = v; };
 const clock = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 const clockSec = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
-const pctOf = (t) => (t.last ? (t.last.fuelL / t.tankL) * 100 : 0);
+const pctOf = (t) => (fuelOf(t) === null ? 0 : (fuelOf(t) / t.tankL) * 100);
 const routeOf = (t) => (t.route ? `${t.route.from} → ${t.route.to}` : 'No route');
 const STATUS = { moving: 'Moving', stopped: 'Stopped', offline: 'Offline', nodata: 'No GPS yet' };
 const toTop = () => { for (const id of SIMPLE ? ['detail', 'person'] : ['panel']) $(id).scrollTop = 0; };
 const statusText = (t) => (SIMPLE ? (t.driverId ? 'With a driver' : 'Free') : STATUS[t.status]);
 const statusClass = (t) => `st ${SIMPLE ? (t.driverId ? 'moving' : 'stopped') : t.status}`;
-// The server works in litres; the page shows US gallons.
+// The server works in litres and kilometres; the page shows US gallons and miles.
+const MILE = 1.609344, toMi = (km) => km / MILE, mph = (kmh) => `${Math.round(toMi(kmh))} mph`;
+const fuelOf = (t) => t.last?.fuelL ?? t.level?.l ?? null; // from the sensor, or the newest level typed in
+const nameOf = (t) => [t.year, t.model].filter(Boolean).join(' ');
+const title = (t) => (/^\d+$/.test(t.plate) ? `Truck ${t.plate}` : t.plate);
 const toGal = (l) => l / 3.785412;
-const gal = (l) => `${Math.round(toGal(l)).toLocaleString('en-US')} gal`;
+const gal = (l) => (l == null ? 'not entered' : `${Math.round(toGal(l)).toLocaleString('en-US')} gal`);
 const L_PER_100KM = 33; // used only for the rough range estimate
 
 let state = { gone: { trucks: [], drivers: [] }, trucks: [], alerts: [], zones: [], services: [], drivers: [], now: 0 };
@@ -36,7 +40,7 @@ const sizeTrucks = () => { const z = map.getZoom(); map.getContainer().style.set
 map.on('zoomend', sizeTrucks); sizeTrucks();
 
 // Rows and markers are drawn once and then updated. When a truck or driver is changed or removed, they are drawn again.
-const looks = (x) => [x.plate, x.model, x.tankL, x.defL, x.type, x.color, x.name, x.phone].join('|');
+const looks = (x) => [x.plate, x.model, x.tankL, x.defL, x.type, x.color, x.name, x.phone, x.company, x.year, x.vin].join('|');
 function dropOld() {
   for (const [map, list, away] of [[rows, state.trucks, (r) => r.li.remove()], [driverRows, state.drivers, (r) => r.li.remove()], [markers, state.trucks, (m) => m.remove()]]) {
     const now = new Map(list.map((x) => [x.id, looks(x)]));
@@ -65,21 +69,38 @@ function drawMarker(t) {
 }
 
 /* ---------- truck list ---------- */
-const FILTERS = SIMPLE ? { all: ['All', () => true], taken: ['With a driver', (t) => t.driverId], free: ['Free', (t) => !t.driverId], low: ['Low fuel', (t) => t.low] } : {
+const NOTANK = { notank: ['No tank size', (t) => !t.tankL] };
+const FILTERS = SIMPLE ? { all: ['All', () => true], taken: ['With a driver', (t) => t.driverId], free: ['Free', (t) => !t.driverId], low: ['Low fuel', (t) => t.low], ...NOTANK } : {
   all: ['All', () => true], moving: ['Moving', (t) => t.status === 'moving'], stopped: ['Stopped', (t) => t.status === 'stopped'],
-  low: ['Low fuel', (t) => t.low], offline: ['Offline', (t) => t.status === 'offline' || t.status === 'nodata'],
+  low: ['Low fuel', (t) => t.low], offline: ['Offline', (t) => t.status === 'offline' || t.status === 'nodata'], ...NOTANK,
 };
 $('filters').innerHTML = Object.keys(FILTERS).map((k) => `<button data-k="${k}" id="f-${k}"></button>`).join('');
 $('filters').onclick = (e) => { const k = e.target.dataset.k; if (k) { filter = k; drawList(); } };
-$('search').oninput = () => drawList();
-if (SIMPLE) $('search').placeholder = 'Search plate, driver or model';
+$('search').oninput = $('company').onchange = () => drawList();
+if (SIMPLE) $('search').placeholder = 'Search number, driver, model or VIN';
 
 // Finds text anywhere, and lets plates be typed without spaces.
 const matches = (text, plate, q) => text.toLowerCase().includes(q) || (/\d/.test(q) && plate.toLowerCase().replace(/\s/g, '').includes(q.replace(/\s/g, '')));
+// An exact number comes first, then numbers that start with what was typed: "9" finds truck 9 before 39 or 2619.
+const rank = (plate, q) => { const p = plate.toLowerCase().replace(/\s/g, ''), s = q.replace(/\s/g, ''); return !s ? 0 : p === s ? -2 : p.startsWith(s) ? -1 : 0; };
 const rows = new Map();
+let companyKey = '';
+function drawCompanies() {
+  const names = [...new Set(state.trucks.map((t) => t.company || ''))].sort(), key = names.map((n) => `${n}${state.trucks.filter((t) => (t.company || '') === n).length}`).join('|');
+  if (key === companyKey) return;
+  companyKey = key;
+  const was = $('company').value;
+  $('company').innerHTML = `<option value="*">All companies</option>${names.map((n) => `<option value="${esc(n)}">${esc(n || 'No company')} (${state.trucks.filter((t) => (t.company || '') === n).length})</option>`).join('')}`;
+  $('company').value = names.includes(was) ? was : '*';
+  $('company').hidden = names.length < 2;
+}
 function drawList() {
+  drawCompanies();
+  const company = $('company').value, mine = state.trucks.filter((t) => company === '*' || (t.company || '') === company);
+  if (filter === 'notank' && !mine.some(NOTANK.notank[1])) filter = 'all';
+  $('f-notank').hidden = !mine.some(NOTANK.notank[1]);
   for (const [k, [name, fn]] of Object.entries(FILTERS)) {
-    set($(`f-${k}`), `${name} ${state.trucks.filter(fn).length}`);
+    set($(`f-${k}`), `${name} ${mine.filter(fn).length}`);
     $(`f-${k}`).setAttribute('aria-pressed', k === filter);
   }
   const q = $('search').value.trim().toLowerCase();
@@ -88,25 +109,25 @@ function drawList() {
     let r = rows.get(t.id);
     if (!r) {
       const li = document.createElement('li');
-      li.innerHTML = `<button><div class="top"><span class="plate">${esc(t.plate)}</span><span class="st"></span></div>
-        <div class="mid"><div><div class="sub route"></div><div class="sub who"></div><div class="sub">Diesel tank ${gal(t.tankL)}, DEF ${gal(t.defL)}</div></div>${sideView(t)}</div>
+      li.innerHTML = `<button><div class="top"><span class="plate">${esc(title(t))}</span><span class="st"></span></div>
+        <div class="mid"><div>${t.company ? `<div class="sub">${esc(t.company)}</div>` : ''}<div class="sub route"></div><div class="sub who"></div><div class="sub${t.tankL ? '' : ' need'}">Diesel tank ${gal(t.tankL)}${t.defL == null ? '' : `, DEF ${gal(t.defL)}`}</div></div>${sideView(t)}</div>
         <div class="fuel"><div class="bar"><i></i></div><b></b></div></button>`;
       li.firstChild.onclick = () => select(t.id);
       const after = state.trucks.slice(state.trucks.indexOf(t) + 1).map((x) => rows.get(x.id)?.li).find(Boolean);
       $('list').insertBefore(li, after ?? null);
-      r = { li, st: li.querySelector('.st'), route: li.querySelector('.route'), who: li.querySelector('.who'), bar: li.querySelector('i'), txt: li.querySelector('b'), looks: looks(t) };
+      r = { li, st: li.querySelector('.st'), route: li.querySelector('.route'), who: li.querySelector('.who'), bar: li.querySelector('i'), txt: li.querySelector('.fuel b'), fuel: li.querySelector('.fuel'), looks: looks(t) };
       rows.set(t.id, r);
     }
-    const hit = FILTERS[filter][1](t) && matches(`${t.plate} ${t.driver} ${t.model} ${SIMPLE ? '' : routeOf(t)}`, t.plate, q);
-    r.li.hidden = !hit;
+    const hit = mine.includes(t) && FILTERS[filter][1](t) && matches(`${t.plate} ${t.driver} ${nameOf(t)} ${t.company ?? ''} ${t.vin ?? ''} ${SIMPLE ? '' : routeOf(t)}`, t.plate, q);
+    r.li.hidden = !hit; r.li.style.order = rank(t.plate, q);
     shown += hit;
     r.li.classList.toggle('low', t.low);
     r.li.classList.toggle('open', t.id === selected);
     r.st.className = statusClass(t);
-    set(r.st, !SIMPLE && t.status === 'moving' ? `${Math.round(t.last.speed)} km/h` : statusText(t));
-    set(r.route, routeOf(t)); set(r.who, [t.driver, t.model].filter(Boolean).join(', '));
+    set(r.st, !SIMPLE && t.status === 'moving' ? mph(t.last.speed) : statusText(t));
+    set(r.route, routeOf(t)); set(r.who, [t.driver, nameOf(t)].filter(Boolean).join(', '));
     r.bar.style.width = `${pctOf(t)}%`;
-    set(r.txt, `${t.last ? Math.round(toGal(t.last.fuelL)) : '–'} / ${gal(t.tankL)}`);
+    r.fuel.hidden = !t.tankL; set(r.txt, `${fuelOf(t) === null ? '–' : Math.round(toGal(fuelOf(t)))} / ${gal(t.tankL)}`);
   }
   $('empty').hidden = shown > 0;
 }
@@ -148,7 +169,7 @@ const alertText = (a) => ({
   refuel: ['Refuelled', `${gal(a.litres)} added`],
   low: ['Low fuel', `${gal(a.litres)} left`],
   offline: ['No signal', 'Nothing received for 15 minutes'],
-  speeding: ['Speeding', `${Math.round(a.speed)} km/h, limit ${a.limit}`],
+  speeding: ['Speeding', `${mph(a.speed)}, limit ${mph(a.limit)}`],
   enter: ['Entered zone', a.zone],
   leave: ['Left zone', a.zone],
   stop: ['Long stop', `Not moved for ${a.minutes} minutes`],
@@ -201,19 +222,21 @@ async function select(id) {
   const t = state.trucks.find((x) => x.id === id);
   person = null;
   $('detail').innerHTML = `<button class="back" id="back">← ${BACK[tab]}</button>
-    <div class="top"><h2>${esc(t.plate)}</h2><span class="st" id="d-st"></span></div><div class="sub" id="d-route"></div>
+    <div class="top"><h2>${esc(title(t))}</h2><span class="st" id="d-st"></span></div>${t.company ? `<div class="sub">${esc(t.company)}</div>` : ''}<div class="sub" id="d-route"></div>
+    ${t.tankL ? '' : `<p class="gap need">The diesel tank size is not entered yet. Drivers can take this truck after it is.${isManager() ? ' <button class="tlink" id="add-tank">Enter the size</button>' : ''}</p>`}
     <div${SIMPLE ? '' : ' title="Double-click to open the list"'}>${sideView(t)}</div>
-    ${t.last ? `<svg class="tank" viewBox="0 0 360 120" role="img" aria-label="Fuel tank level">
+    ${t.last || !t.tankL ? '' : `<p class="gap">${SIMPLE ? 'No fuel sensor is connected to this truck.' : 'No GPS tracker is connected to this truck.'} The level comes from what is typed in at each handover.</p>`}
+    <div id="d-tank" hidden><svg class="tank" viewBox="0 0 360 120" role="img" aria-label="Fuel tank level">
       <defs><clipPath id="tc"><rect x="6" y="14" width="348" height="98" rx="26"/></clipPath>
       <linearGradient id="sh" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".45"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient></defs>
       <rect x="282" y="3" width="36" height="14" rx="3" fill="#56645f"/>
       <g clip-path="url(#tc)"><rect width="360" height="120" fill="#dfe6e3"/><rect id="d-fill" width="360" height="98" y="112"/><rect width="360" height="120" fill="url(#sh)"/></g>
       <rect x="6" y="14" width="348" height="98" rx="26" fill="none" stroke="#56645f" stroke-width="3"/>
-      <path d="M90 14v98M270 14v98" stroke="#56645f" stroke-width="5" opacity=".55"/></svg>` : `<p class="gap">${SIMPLE ? 'No fuel sensor is connected to this truck.' : 'No GPS tracker is connected to this truck.'} You can still hand it to drivers and charge them for fuel.</p>`}
-    <div class="big"${t.last ? '' : ' hidden'}><span id="d-l"></span> <small>of ${gal(t.tankL)}, <span id="d-p"></span></small></div>
+      <path d="M90 14v98M270 14v98" stroke="#56645f" stroke-width="5" opacity=".55"/></svg>
+    <div class="big"><span id="d-l"></span> <small>of ${gal(t.tankL)}, <span id="d-p"></span></small></div><p class="sub" id="d-when"></p></div>
     ${peopleHtml(t)}
     <h3>Truck details</h3>${isManager() ? '<div class="acts"><button id="edit-truck">Change or remove truck</button></div>' : ''}
-    <dl><div><dt>Diesel tank capacity</dt><dd>${gal(t.tankL)}</dd></div><div><dt>DEF tank capacity</dt><dd>${gal(t.defL)}</dd></div><div><dt>DEF level</dt><dd id="d-def"></dd></div><div><dt>Model</dt><dd>${esc(t.model || '–')}</dd></div><div class="gps"><dt>Speed</dt><dd id="d-sp"></dd></div><div><dt>Range left (rough)</dt><dd id="d-r"></dd></div>
+    <dl><div><dt>Diesel tank capacity</dt><dd>${gal(t.tankL)}</dd></div><div><dt>DEF tank capacity</dt><dd>${gal(t.defL)}</dd></div><div><dt>DEF level</dt><dd id="d-def"></dd></div><div><dt>Model</dt><dd>${esc(nameOf(t) || '–')}</dd></div>${t.vin ? `<div><dt>VIN</dt><dd class="vin">${esc(t.vin)}</dd></div>` : ''}<div class="gps"><dt>Speed</dt><dd id="d-sp"></dd></div><div><dt>Range left (rough)</dt><dd id="d-r"></dd></div>
       <div><dt>Driver</dt><dd id="d-dr"></dd></div><div><dt>Phone</dt><dd id="d-ph"></dd></div>
       <div class="gps"><dt>Last signal</dt><dd id="d-t"></dd></div>
       <div><dt>Odometer</dt><dd id="d-o"></dd></div><div class="gps"><dt>Truck safety score (7 days)</dt><dd id="d-s"></dd></div></dl>
@@ -278,16 +301,17 @@ function drawDetail() {
   set($('d-def'), t.last?.defPct == null ? 'No sensor' : `${Math.round(t.last.defPct)}%`);
   set($('d-dr'), t.driver); set($('d-ph'), t.phone || '–');
   set($('d-st'), statusText(t)); set($('d-route'), routeOf(t));
-  set($('d-o'), `${Math.round(t.odometer).toLocaleString('en-US')} km`);
+  set($('d-o'), `${Math.round(toMi(t.odometer)).toLocaleString('en-US')} mi`);
   set($('d-s'), t.score === null ? '–' : `${t.score.toFixed(1)} of 10`);
-  if (!t.last) { for (const k of ['d-sp', 'd-r', 'd-t']) set($(k), '–'); set($('d-l'), '–'); set($('d-p'), 'no reading yet'); return; }
   const p = pctOf(t);
-  if (!$('d-fill')) return void select(t.id); // the first signal from this truck: draw the full page
+  $('d-tank').hidden = fuelOf(t) === null;
   $('d-fill').setAttribute('y', 112 - (98 * p) / 100);
   $('d-fill').setAttribute('fill', t.low ? '#c93a20' : '#1b7f6e');
-  set($('d-l'), gal(t.last.fuelL)); set($('d-p'), `${Math.round(p)}%`);
-  set($('d-sp'), t.status === 'offline' ? 'Unknown' : `${Math.round(t.last.speed)} km/h`);
-  set($('d-r'), `about ${Math.round((t.last.fuelL / L_PER_100KM) * 10) * 10} km`);
+  set($('d-l'), gal(fuelOf(t))); set($('d-p'), `${Math.round(p)}%`); set($('d-when'), t.level ? `Typed in ${day(t.level.at)}` : '');
+  if (!t.last) { for (const k of ['d-sp', 'd-r', 'd-t']) set($(k), '–'); return; }
+  if (!$('tbl')) return void select(t.id); // the first signal from this truck: draw the full page
+  set($('d-sp'), t.status === 'offline' ? 'Unknown' : mph(t.last.speed));
+  set($('d-r'), `about ${Math.round(toMi(t.last.fuelL / L_PER_100KM) * 10) * 10} mi`);
   set($('d-t'), clockSec(t.last.ts));
   if (follow && !map.getBounds().pad(-0.25).contains([t.last.lat, t.last.lon])) map.panTo([t.last.lat, t.last.lon]);
   if (hist.length && t.last.ts > hist.at(-1).ts) {
@@ -306,7 +330,7 @@ function drawTable() {
   const key = selected + pick.map((x) => x.ts);
   if (key === tableKey) return;
   tableKey = key;
-  $('d-rows').innerHTML = pick.map((x) => `<tr><td>${clock(x.ts)}</td><td>${gal(x.fuelL)}</td>${SIMPLE ? '' : `<td>${Math.round(x.speed)} km/h</td>`}</tr>`).join('');
+  $('d-rows').innerHTML = pick.map((x) => `<tr><td>${clock(x.ts)}</td><td>${gal(x.fuelL)}</td>${SIMPLE ? '' : `<td>${mph(x.speed)}</td>`}</tr>`).join('');
 }
 
 let hover = null;
@@ -345,11 +369,17 @@ function draw() {
   if (!selected || SIMPLE) { drawList(); drawDrivers(); }
   drawAlerts(); drawExtra();
 }
+// After the first message only what changed arrives.
+function takeChanges({ now, set: keys, trucks = [], ids }) {
+  const byId = new Map([...state.trucks, ...trucks].map((t) => [t.id, t]));
+  state = { ...state, ...keys, now, trucks: (ids ?? state.trucks.map((t) => t.id)).map((id) => byId.get(id)).filter(Boolean) };
+}
 let ever = false;
 function connect() { // called once everything is ready
   const es = new EventSource('/api/stream');
   es.onmessage = (e) => {
-    state = JSON.parse(e.data);
+    const m = JSON.parse(e.data);
+    if (m.patch) takeChanges(m); else state = m;
     set($('mode'), SIMPLE ? 'Test version without the map' : state.demo ? state.trucks.some((t) => !t.demo) ? 'Some trucks are samples' : 'Demo with simulated trucks, moving in real time' : '');
     set($('conn'), `Live, ${clockSec(state.now)}`);
     $('conn').classList.remove('lost');

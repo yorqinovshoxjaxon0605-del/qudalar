@@ -131,3 +131,10 @@ fieldset{border:1px solid var(--line);border-radius:6px;padding:6px 14px 10px;ma
 .simple li.open>button{background:#e4efeb}
 .simple #detail .side,.simple .tank{max-width:460px;cursor:auto}
 @media(max-width:900px){.simple main{grid-template-columns:68px minmax(0,1fr)}.simple #panel{grid-template-columns:minmax(0,1fr);border:0}.simple #overview{border:0}.simple #hint,.simple #overview:has(~:is(#detail,#person):not([hidden])){display:none}.simple #detail,.simple #person{grid-column:1;padding:0 16px 24px}}
+#list{display:flex;flex-direction:column}
+#company{display:block;width:calc(100% - 32px);margin:0 16px 10px}
+.adds{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 16px 12px}.adds .add{width:auto;margin:0}
+.need{color:var(--bad)!important}#detail .gap.need{background:var(--badbg)}.vin{overflow-wrap:anywhere;font-size:14px}
+.facts{display:grid;gap:6px;font-size:14px;margin-top:8px}.facts .warn{padding:8px 10px;border-radius:6px;background:var(--badbg)}
+#editor input[type=file]{height:auto;padding:9px}#editor{overflow-y:auto}
+#d-when{margin:0}

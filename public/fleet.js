@@ -2,7 +2,7 @@
 // Loaded after charges.js. The forms open in one dialog.
 const box = $('editor');
 const COLORS = ['#b3261e', '#1f4e9c', '#17695b', '#e8a317', '#d7dcde', '#2b2f33', '#c65a11', '#6b3fa0'];
-const galText = (l) => String(Math.round(toGal(l) * 10) / 10);
+const galText = (l) => (l == null ? '' : String(Math.round(toGal(l) * 10) / 10));
 
 // fields: html. save(form) returns a promise; the dialog closes when it succeeds.
 function openEditor(title, fields, button, save, remove) {
@@ -20,20 +20,23 @@ function openEditor(title, fields, button, save, remove) {
 }
 
 function editTruck(t = null) {
-  const color = t?.color ?? COLORS[state.trucks.length % COLORS.length], odo = t ? Math.round(t.odometer) : '';
+  const color = t?.color ?? COLORS[state.trucks.length % COLORS.length], odo = t ? Math.round(toMi(t.odometer)) : '';
   openEditor(t ? `Change truck ${t.plate}` : 'Add a truck', `
     <label>Truck number <input name="plate" maxlength="20" required value="${esc(t?.plate)}" autocomplete="off"></label>
+    <label>Company <input name="company" maxlength="60" value="${esc(t?.company)}" list="companies" placeholder="Optional" autocomplete="off"></label><datalist id="companies">${[...new Set(state.trucks.map((x) => x.company).filter(Boolean))].map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
     <label>Model <input name="model" maxlength="60" value="${esc(t?.model)}" placeholder="Freightliner Cascadia" autocomplete="off"></label>
-    <div class="two"><label>Diesel tank, gallons <input name="tank" type="number" min="5" max="1000" step="any" inputmode="decimal" required value="${t ? galText(t.tankL) : ''}"></label>
-      <label>DEF tank, gallons <input name="def" type="number" min="0" max="100" step="any" inputmode="decimal" required value="${t ? galText(t.defL ?? 0) : ''}"></label></div>
-    <p class="sub">If the truck has two diesel tanks, enter both together. Charges are counted from these sizes.</p>
-    <div class="two"><label>Odometer, km <input name="odo" type="number" min="0" max="10000000" step="any" inputmode="decimal" value="${odo}" placeholder="Optional"></label>
+    <div class="two"><label>Year <input name="year" type="number" min="1950" max="2100" inputmode="numeric" value="${esc(t?.year)}" placeholder="Optional"></label>
+      <label>VIN <input name="vin" maxlength="17" value="${esc(t?.vin)}" placeholder="Optional" autocomplete="off"></label></div>
+    <div class="two"><label>Diesel tank, gallons <input name="tank" type="number" min="5" max="1000" step="any" inputmode="decimal"${t && !t.tankL ? '' : ' required'} value="${t ? galText(t.tankL) : ''}"></label>
+      <label>DEF tank, gallons <input name="def" type="number" min="0" max="100" step="any" inputmode="decimal" value="${t ? galText(t.defL) : ''}" placeholder="Not known"></label></div>
+    <p class="sub">If the truck has two diesel tanks, enter both together. Charges are counted from these sizes; without a DEF size, DEF is not charged.</p>
+    <div class="two"><label>Odometer, miles <input name="odo" type="number" min="0" max="6000000" step="any" inputmode="decimal" value="${odo}" placeholder="Optional"></label>
       <label>Kind <select name="type"><option value="semi">Semi-trailer</option><option value="box"${t?.type === 'box' ? ' selected' : ''}>Box truck</option></select></label></div>
     <label>Cab color <input name="color" type="color" value="${esc(color)}"></label>`, t ? 'Save' : 'Add truck', async (f) => {
     // A size that was not touched is sent back exactly as it was, not rounded.
-    const litres = (el, old) => (old != null && el.value === galText(old) ? old : Number(el.value) * 3.785412);
-    const data = { plate: f.plate.value, model: f.model.value, tankL: litres(f.tank, t?.tankL), defL: litres(f.def, t?.defL), type: f.type.value, color: f.color.value };
-    if (f.odo.value !== '' && f.odo.value !== String(odo)) data.odometerKm = Number(f.odo.value);
+    const litres = (el, old) => (el.value === '' ? null : old != null && el.value === galText(old) ? old : Number(el.value) * 3.785412);
+    const data = { plate: f.plate.value, model: f.model.value, company: f.company.value, year: f.year.value === '' ? null : Number(f.year.value), vin: f.vin.value, tankL: litres(f.tank, t?.tankL), defL: litres(f.def, t?.defL), type: f.type.value, color: f.color.value };
+    if (f.odo.value !== '' && f.odo.value !== String(odo)) data.odometerKm = Number(f.odo.value) * MILE;
     const x = await api('POST', `/api/trucks${t ? `/${t.id}` : ''}`, data);
     toastOk(t ? 'Saved.' : `Truck ${x.plate} added.`);
     if (t && selected === t.id) select(t.id);
@@ -53,7 +56,7 @@ function editDriver(d = null) {
 }
 $('add-truck').onclick = () => editTruck();
 $('add-driver').onclick = () => editDriver();
-$('detail').addEventListener('click', (e) => { if (e.target.id === 'edit-truck') editTruck(state.trucks.find((t) => t.id === selected)); });
+$('detail').addEventListener('click', (e) => { if (e.target.id === 'edit-truck' || e.target.id === 'add-tank') editTruck(state.trucks.find((t) => t.id === selected)); if (e.target.id === 'add-tank') box.querySelector('[name=tank]').focus(); });
 $('person').addEventListener('click', (e) => { if (e.target.id === 'edit-driver') editDriver(state.drivers.find((d) => d.id === person.id)); });
 
 $('clear-demo').onclick = async (e) => {

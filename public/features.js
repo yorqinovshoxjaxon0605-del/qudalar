@@ -1,7 +1,7 @@
 // Zones, reports, service plans, settings, route replay and map tools.
 // Loaded after app.js and uses its helpers ($, esc, set, clock, map, state, select).
 const day = (ts) => new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
-const kmText = (km) => (km < 10 ? `${km.toFixed(1)} km` : `${Math.round(km).toLocaleString('en-US')} km`);
+const kmText = (km) => (toMi(km) < 10 ? `${toMi(km).toFixed(1)} mi` : `${Math.round(toMi(km)).toLocaleString('en-US')} mi`);
 const hours = (ms) => { const m = Math.round(ms / 60_000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`; };
 const truckOf = (id) => state.trucks.find((t) => t.id === id) ?? state.gone.trucks.find((t) => t.id === id); // also trucks that were removed
 const plateOf = (id) => truckOf(id)?.plate ?? id;
@@ -18,7 +18,7 @@ const say = (id, text, bad = false) => { set($(id), text); $(id).classList.toggl
 
 let places = [];
 api('GET', '/api/places').then((p) => { places = p; }).catch(() => {});
-// "Dallas yard", "Dallas" or "38 km from Dallas"
+// "Dallas yard", "Dallas" or "24 mi from Dallas"
 function placeName(at) {
   if (!at) return ''; // no GPS
   const z = state.zones.find((q) => q.type === 'circle' && distKm(q.center, at) * 1000 <= q.radiusM);
@@ -26,7 +26,7 @@ function placeName(at) {
   let best = null;
   for (const p of places) { const d = distKm(p.at, at); if (!best || d < best.d) best = { d, name: p.name }; }
   if (!best || best.d > 800) return `${at[0].toFixed(3)}, ${at[1].toFixed(3)}`;
-  return best.d < 8 ? best.name : `${Math.round(best.d)} km from ${best.name}`;
+  return best.d < 8 ? best.name : `${Math.round(toMi(best.d))} mi from ${best.name}`;
 }
 
 /* ---------- zones ---------- */
@@ -111,8 +111,8 @@ $('zone-form').onsubmit = async (e) => {
   e.preventDefault();
   const name = $('zone-name').value;
   if (pts.length < (tool === 'circle' ? 2 : 3)) return say('zone-msg', 'Draw the zone on the map first.', true);
-  if (tool === 'circle' && distKm(...pts) > 500) return say('zone-msg', 'That circle is too big. The largest radius is 500 km; zoom in and click closer to the middle.', true);
-  if (tool === 'circle' && distKm(...pts) < 0.05) return say('zone-msg', 'That circle is too small. The smallest radius is 50 m.', true);
+  if (tool === 'circle' && distKm(...pts) > 500) return say('zone-msg', 'That circle is too big. The largest radius is 310 miles; zoom in and click closer to the middle.', true);
+  if (tool === 'circle' && distKm(...pts) < 0.05) return say('zone-msg', 'That circle is too small. The smallest radius is 160 feet.', true);
   try {
     await api('POST', '/api/zones', tool === 'circle' ? { name, type: tool, center: pts[0], radiusM: distKm(...pts) * 1000 } : { name, type: tool, points: pts });
     setTool(null); say('zone-msg', 'Zone saved. You will get an alert when a truck enters or leaves it.');
@@ -147,7 +147,7 @@ $('service-list').onclick = async (e) => {
 $('service-form').onsubmit = async (e) => {
   e.preventDefault();
   try {
-    await api('POST', '/api/services', { truckId: $('service-truck').value, name: $('service-name').value, everyKm: Number($('service-km').value) });
+    await api('POST', '/api/services', { truckId: $('service-truck').value, name: $('service-name').value, everyKm: Number($('service-km').value) * MILE });
     $('service-name').value = ''; say('service-msg', 'Added. The countdown starts from today.');
   } catch (err) { say('service-msg', err.message, true); }
 };
@@ -157,14 +157,14 @@ const KINDS = { drain: 'Possible fuel theft', refuel: 'Refuelling', low: 'Low fu
 $('notify').innerHTML = Object.entries(KINDS).map(([k, v]) => `<label class="check${['drain', 'refuel', 'low'].includes(k) ? '' : ' gps'}"><input type="checkbox" id="nt-${k}"> ${v}</label>`).join('');
 function fillSettings() {
   const s = state.settings;
-  $('st-speed').value = s.speedLimit; $('st-stop').value = s.stopMinutes; $('st-low').value = s.lowPct; $('st-def').value = s.defPrice; $('st-basis').value = s.chargeBasis;
+  $('st-speed').value = Math.round(toMi(s.speedLimit)); $('st-stop').value = s.stopMinutes; $('st-low').value = s.lowPct; $('st-def').value = s.defPrice; $('st-basis').value = s.chargeBasis;
   for (const k of Object.keys(KINDS)) $(`nt-${k}`).checked = s.notify[k];
   say('settings-msg', '');
 }
 $('settings-form').onsubmit = async (e) => {
   e.preventDefault();
   const notify = Object.fromEntries(Object.keys(KINDS).map((k) => [k, $(`nt-${k}`).checked]));
-  try { await api('POST', '/api/settings', { speedLimit: Number($('st-speed').value), stopMinutes: Number($('st-stop').value), lowPct: Number($('st-low').value), defPrice: Number($('st-def').value), chargeBasis: $('st-basis').value, notify }); say('settings-msg', 'Saved. New alerts and charges use these settings.'); }
+  try { await api('POST', '/api/settings', { speedLimit: Number($('st-speed').value) === Math.round(toMi(state.settings.speedLimit)) ? state.settings.speedLimit : Number($('st-speed').value) * MILE, stopMinutes: Number($('st-stop').value), lowPct: Number($('st-low').value), defPrice: Number($('st-def').value), chargeBasis: $('st-basis').value, notify }); say('settings-msg', 'Saved. New alerts and charges use these settings.'); }
   catch (err) { say('settings-msg', err.message, true); }
 };
 
@@ -178,8 +178,8 @@ const PERIODS = {
 let report = null; // { rows, truck, from, to, tables }
 const one = (v, d = 1) => (v == null ? '–' : v.toFixed(d));
 const COLS = [
-  ['Distance, km', (r) => Math.round(r.km)], ['Driving', (r) => hours(r.driveMs)], ['Standing', (r) => hours(r.stopMs)], ['Trips', (r) => r.trips],
-  ['Avg km/h', (r) => Math.round(r.avgSpeed)], ['Top km/h', (r) => Math.round(r.maxSpeed)], ['Fuel used, gal', (r) => Math.round(toGal(r.fuelL))], ['km / gal', (r) => one(r.per100 ? 100 / toGal(r.per100) : null)],
+  ['Distance, mi', (r) => Math.round(toMi(r.km))], ['Driving', (r) => hours(r.driveMs)], ['Standing', (r) => hours(r.stopMs)], ['Trips', (r) => r.trips],
+  ['Avg mph', (r) => Math.round(toMi(r.avgSpeed))], ['Top mph', (r) => Math.round(toMi(r.maxSpeed))], ['Fuel used, gal', (r) => Math.round(toGal(r.fuelL))], ['MPG', (r) => one(r.per100 ? toMi(100) / toGal(r.per100) : null)],
   ['Refuelled, gal', (r) => Math.round(toGal(r.refuelL))], ['Possible theft, gal', (r) => Math.round(toGal(r.drainL))], ['Speeding', (r) => r.speeding], ['Harsh driving', (r) => r.harsh], ['Safety score', (r) => one(r.score)],
 ];
 async function runReport(truck = $('rp-truck').value) {
@@ -201,12 +201,12 @@ function drawReport() {
       rows: rows.map((r) => [info(r.truckId).plate, info(r.truckId).driver, Math.round(toGal(info(r.truckId).tankL)), ...COLS.map((c) => c[1](r.total))]) });
   } else {
     const r = rows[0];
-    tables.push({ title: 'Trips', head: ['Started', 'From', 'Ended', 'To', 'Distance, km', 'Duration', 'Avg km/h', 'Top km/h', 'Fuel, gal'], spans: r.trips.map((t) => [t.from, t.to]),
-      rows: r.trips.map((t) => [day(t.from), placeName(t.start), day(t.to), placeName(t.end), one(t.km), hours(t.to - t.from), Math.round(t.avgSpeed), Math.round(t.maxSpeed), one(toGal(t.fuelL))]) });
+    tables.push({ title: 'Trips', head: ['Started', 'From', 'Ended', 'To', 'Distance, mi', 'Duration', 'Avg mph', 'Top mph', 'Fuel, gal'], spans: r.trips.map((t) => [t.from, t.to]),
+      rows: r.trips.map((t) => [day(t.from), placeName(t.start), day(t.to), placeName(t.end), one(toMi(t.km)), hours(t.to - t.from), Math.round(toMi(t.avgSpeed)), Math.round(toMi(t.maxSpeed)), one(toGal(t.fuelL))]) });
     tables.push({ title: 'Stops', head: ['Started', 'Ended', 'Duration', 'Place'], rows: r.stops.map((t) => [day(t.from), day(t.to), hours(t.to - t.from), placeName(t.start)]) });
     const NAMES = { brake: 'Harsh braking', accel: 'Harsh acceleration', turn: 'Harsh turn' };
     tables.push({ title: 'Events', head: ['Time', 'Event', 'Details', 'Place'], rows: r.events.map((e) => {
-      const [k, d] = NAMES[e.type] ? [NAMES[e.type], `at ${Math.round(e.speed)} km/h`] : alertText(e);
+      const [k, d] = NAMES[e.type] ? [NAMES[e.type], `at ${mph(e.speed)}`] : alertText(e);
       return [day(e.ts), k, d, placeName([e.lat, e.lon])];
     }) });
   }
@@ -296,7 +296,7 @@ function showReplay() {
   marker.getElement().querySelector('.turn').style.transform = `rotate(${a.heading}deg)`;
   $('rl-pos').value = at * 1000;
   set($('rl-play'), replay.playing ? 'Pause' : 'Play');
-  set($('rl-info'), `${day(ts)}, ${Math.round(a.speed)} km/h, ${gal(mix('fuelL'))}`);
+  set($('rl-info'), `${day(ts)}, ${mph(a.speed)}, ${gal(mix('fuelL'))}`);
 }
 
 /* ---------- putting it together ---------- */
@@ -314,7 +314,7 @@ function onTab() {
 }
 let optionKey = null;
 function drawExtra() {
-  const options = state.trucks.map((t) => `<option value="${esc(t.id)}">${esc(t.plate)}${t.model ? `, ${esc(t.model)}` : ''}</option>`).join('');
+  const options = state.trucks.map((t) => `<option value="${esc(t.id)}">${esc(t.plate)}${nameOf(t) ? `, ${esc(nameOf(t))}` : ''}</option>`).join('');
   if (options !== optionKey) {
     optionKey = options;
     for (const [id, first] of [['service-truck', ''], ['rp-truck', '<option value="all">All trucks</option>']]) {

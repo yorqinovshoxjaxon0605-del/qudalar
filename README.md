@@ -22,6 +22,7 @@ To choose the first ID yourself (needed on hosts that wipe the disk), set `ADMIN
 - `public/trucks.js`: the truck drawings
 - `public/`: the web page (the default map area is `HOME` in `app.js`, set to the USA)
 - `public/features.js`: zones, reports, service plans, settings, replay and map tools
+- `public/sheet.js`: reads a truck list from Excel or CSV; only the list is sent, the file itself is never stored here
 - `public/people.js`: driver history, handovers and users; `public/login.html`: the sign-in page
 - `lib/access.js`: sign-in IDs; only a fingerprint of each is stored, in `data/access.json`
 - `lib/charge.js`: what a driver owes at drop-off; `public/charges.js` shows it
