@@ -36,7 +36,7 @@
         <input id="search" type="search" placeholder="Search plate, driver or city" aria-label="Search trucks">
         <select id="company" aria-label="Company" hidden><option value="*">All companies</option></select>
         <div id="filters" class="chips"></div>
-        <div class="adds edit"><button id="add-truck" class="add">+ Add truck</button><button id="import-trucks" class="add">Add from Excel</button></div>
+        <div class="adds edit"><button id="add-truck" class="add">+ Add truck</button><button id="import-trucks" class="add">Add from Excel</button><button id="fill-tanks" class="add" hidden></button></div>
         <ul id="list"></ul>
         <p id="empty" hidden>No trucks to show.</p>
       </div>
@@ -44,7 +44,7 @@
         <input id="driver-search" type="search" placeholder="Search driver name or truck number" aria-label="Search drivers">
         <div id="pay-filters" class="chips"></div>
         <p id="driver-count" class="sub" role="status"></p>
-        <button id="add-driver" class="add edit">+ Add driver</button>
+        <div class="adds edit"><button id="add-driver" class="add">+ Add driver</button><button id="import-drivers" class="add">Add from Excel</button></div>
         <ul id="driver-list"></ul>
         <p id="driver-empty" hidden>No drivers to show.</p>
       </div>

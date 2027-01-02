@@ -138,3 +138,6 @@ fieldset{border:1px solid var(--line);border-radius:6px;padding:6px 14px 10px;ma
 .facts{display:grid;gap:6px;font-size:14px;margin-top:8px}.facts .warn{padding:8px 10px;border-radius:6px;background:var(--badbg)}
 #editor input[type=file]{height:auto;padding:9px}#editor{overflow-y:auto}
 #d-when{margin:0}
+#fill-tanks{grid-column:1/-1;border-style:solid}
+.sizes{display:grid;border-top:1px solid var(--line)}#editor .sizes label{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-weight:400}
+#editor .sizes .hinted{background:#fff7dc}#use-hints{min-height:42px;border:1px solid var(--green);border-radius:6px;background:#fff;color:var(--green);font-weight:700}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULTS, emptyState, mergeTrucks } from '../lib/store.js';
+import { DEFAULTS, emptyState, mergeDrivers, mergeTrucks } from '../lib/store.js';
 import { Fleet } from '../lib/fleet.js';
 import { quote } from '../lib/charge.js';
 
@@ -42,4 +42,15 @@ test('without a sensor the newest typed level is shown', () => {
   const f2 = new Fleet([{ id: 'A', plate: '9', tankL: 400, defL: null }], { state: emptyState(), drivers: [{ id: 'D', name: 'Ann' }] });
   f2.setDriver('A', 'D', { dieselPct: 10, defPct: 50 });
   assert.equal(f2.snapshot().trucks[0].level.l, 40); assert.equal(f2.snapshot().trucks[0].low, true);
+});
+test('drivers are added once, get a new phone, and namesakes stay apart', () => {
+  const put = (m, old = []) => [...old, ...m.add.map((d, i) => ({ id: `d${old.length + i}`, ...d }))];
+  const list = [{ name: 'Ann Lee', phone: '555-0101' }, { name: 'Bob Ray', phone: '' }, { name: 'bob  ray', phone: '' }], m = mergeDrivers(list, []), have = put(m);
+  assert.deepEqual([m.add.length, m.same], [2, 1]);
+  assert.deepEqual([mergeDrivers(list, have).add.length, mergeDrivers(list, have).change.length], [0, 0]);
+  assert.equal(mergeDrivers([{ name: 'ANN LEE', phone: '5550199' }], have).change[0].clean.phone, '5550199');
+  assert.equal(mergeDrivers([{ name: 'Ann Lee', phone: '' }], have).same, 1);
+  const two = mergeDrivers([{ name: 'Sam Fox', phone: '5550001' }, { name: 'Sam Fox', phone: '5550002' }], []);
+  assert.equal(two.add.length, 2); assert.equal(mergeDrivers([{ name: 'Sam Fox', phone: '5550003' }], put(two)).add.length, 1);
+  assert.match(mergeDrivers([{ name: '', phone: '5' }], []), /name/); assert.equal(typeof mergeDrivers([null], []), 'string');
 });

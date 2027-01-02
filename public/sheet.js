@@ -1,5 +1,5 @@
-// Reads a truck list from an Excel file (.xlsx) or CSV and adds it to the fleet. The file is read in the browser
-// and only the truck list is sent. Loaded after fleet.js.
+// Reads a truck or driver list from an Excel file (.xlsx) or CSV, and fills in missing tank sizes. The file is read
+// in the browser and only the list is sent. Loaded after fleet.js.
 /* ---------- reading the file ---------- */
 async function unzip(buffer) {
   const v = new DataView(buffer), b = new Uint8Array(buffer), files = new Map();
@@ -75,12 +75,29 @@ function findTrucks(rows) {
 const many = (n, word = 'truck') => `${n} ${word}${n === 1 ? '' : 's'}`;
 const some = (list, n = 12) => list.slice(0, n).map(esc).join(', ') + (list.length > n ? ` and ${list.length - n} more` : '');
 const WHAT = { plate: 'number', model: 'model', company: 'company', year: 'year', vin: 'VIN', tankL: 'diesel tank', defL: 'DEF tank' };
+// Reads the chosen file and hands over what find() sees in the chosen sheet, or null while there is nothing.
+function chooseFile(form, find, done) {
+  const f = form.elements;
+  let sheets = [];
+  const pick = () => done(find(sheets[f.sheet.value]?.rows ?? []));
+  f.file.onchange = async () => {
+    done(null);
+    if (!f.file.files[0]) return;
+    try { sheets = await readSheets(f.file.files[0]); } catch (err) { return say('ed-msg', err.message, true); }
+    f.sheet.innerHTML = sheets.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join('');
+    $('im-sheet').hidden = sheets.length < 2;
+    f.sheet.value = Math.max(0, sheets.findIndex((s) => find(s.rows).list.length));
+    pick();
+  };
+  f.sheet.onchange = pick;
+}
+const FILE = `<label>Excel or CSV file <input name="file" type="file" accept=".xlsx,.csv" required></label>
+    <label id="im-sheet" hidden>Sheet <select name="sheet"></select></label>`;
 function importTrucks() {
-  let sheets = [], found = null, turn = 0;
+  let found = null, turn = 0;
   openEditor('Add trucks from Excel', `
     <p class="sub">The file needs a row of headings with Unit# and VIN or Capacity. Trucks that are already here are updated, not added twice.</p>
-    <label>Excel or CSV file <input name="file" type="file" accept=".xlsx,.csv" required></label>
-    <label id="im-sheet" hidden>Sheet <select name="sheet"></select></label>
+    ${FILE}
     <label>DEF tank for trucks without one, gallons <input name="def" type="number" min="1" max="100" step="any" inputmode="decimal" placeholder="Leave empty if they differ"></label>
     <div id="im-info" role="status"></div>`, 'Add to the fleet', async () => {
     const r = await api('POST', '/api/trucks/import', { trucks: rows() });
@@ -110,16 +127,86 @@ function importTrucks() {
       go.disabled = !(r.added || r.changed.length);
     } catch (err) { if (mine === turn) say('ed-msg', err.message, true); }
   };
-  const pick = () => { found = findTrucks(sheets[f.sheet.value]?.rows ?? []); show(); };
-  f.file.onchange = async () => {
-    found = null; show();
-    if (!f.file.files[0]) return;
-    try { sheets = await readSheets(f.file.files[0]); } catch (err) { return say('ed-msg', err.message, true); }
-    f.sheet.innerHTML = sheets.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join('');
-    $('im-sheet').hidden = sheets.length < 2;
-    f.sheet.value = Math.max(0, sheets.findIndex((s) => findTrucks(s.rows).list.length));
-    pick();
-  };
-  f.sheet.onchange = pick; f.def.onchange = show;
+  chooseFile(form, (rows) => findTrucks(rows), (x) => { found = x; show(); });
+  f.def.onchange = show;
 }
 $('import-trucks').onclick = importTrucks;
+
+/* ---------- drivers ---------- */
+const WHO = { first: /^first/i, last: /^(last|sur)/i, phone: /phone|\bcell\b|mobile|contact|telefon|^tel\b/i, name: /^(full |driver'?s? |driver )?name\b|^drivers?$|^haydovchi|^ism|^f\.?i\.?o/i };
+const nameCase = (v) => (v === v.toUpperCase() ? v.toLowerCase().replace(/(^|[\s\-'’.])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()) : v);
+function findDrivers(rows) {
+  const list = [], warn = [];
+  let cols = null;
+  for (const r of rows) {
+    const heads = {};
+    r.forEach((c, i) => { const k = Object.keys(WHO).find((h) => !(h in heads) && WHO[h].test(c)); if (k && c.length < 40) heads[k] = i; });
+    if ('name' in heads || ('first' in heads && 'last' in heads)) { cols = heads; continue; }
+    if (!cols) continue;
+    const get = (k) => (cols[k] === undefined ? '' : r[cols[k]] ?? ''), name = nameCase((get('name') || `${get('first')} ${get('last')}`).replace(/\s+/g, ' ').trim());
+    if (!/\p{L}/u.test(name)) { if (get('phone')) warn.push(`The phone ${get('phone')} has no name beside it, so it is left out.`); continue; }
+    let phone = get('phone').slice(0, 30);
+    const n = phone.replace(/\D/g, '').length;
+    if (phone && (n < 7 || n > 15)) { warn.push(`${name}: "${phone}" does not look like a phone number, so it is left empty.`); phone = ''; }
+    list.push({ name, phone });
+  }
+  return { list, warn };
+}
+function importDrivers() {
+  let found = null, turn = 0;
+  openEditor('Add drivers from Excel', `
+    <p class="sub">The file needs a row of headings with Name (or First name and Last name) and, if you have it, Phone. Drivers who are already here are not added twice.</p>
+    ${FILE}<div id="im-info" role="status"></div>`, 'Add the drivers', async () => {
+    const r = await api('POST', '/api/drivers/import', { drivers: found.list });
+    toastOk(`${many(r.added, 'driver')} added, ${r.changed.length} updated.`);
+  });
+  const form = box.firstChild, info = $('im-info'), go = form.querySelector('.main');
+  go.disabled = true;
+  chooseFile(form, findDrivers, async (x) => {
+    const mine = ++turn;
+    found = x; go.disabled = true; say('ed-msg', ''); info.innerHTML = '';
+    if (!found) return;
+    if (!found.list.length) return say('ed-msg', 'No drivers were found in this sheet. Check that it has a heading called Name.', true);
+    try {
+      const r = await api('POST', '/api/drivers/import', { drivers: found.list, preview: true }), none = found.list.filter((d) => !d.phone).length;
+      if (mine !== turn) return;
+      info.innerHTML = `<p><b>${many(found.list.length, 'driver')} in this sheet.</b> ${some(found.list.map((d) => d.name), 6)}</p>
+        <ul class="facts"><li>${r.added} new, ${r.changed.length} with a new phone, ${r.same} the same</li>
+        ${r.changed.length ? `<li>New phone: ${some(r.changed)}</li>` : ''}${none ? `<li>${none} without a phone number. You can add it later.</li>` : ''}
+        ${found.warn.slice(0, 8).map((w) => `<li class="warn">${esc(w)}</li>`).join('')}${found.warn.length > 8 ? `<li class="warn">and ${found.warn.length - 8} more like this</li>` : ''}
+        ${r.missing.length ? `<li>${many(r.missing.length, 'driver')} here but not in this sheet: ${some(r.missing)}. They stay.</li>` : ''}</ul>`;
+      go.disabled = !(r.added || r.changed.length);
+    } catch (err) { if (mine === turn) say('ed-msg', err.message, true); }
+  });
+}
+$('import-drivers').onclick = importDrivers;
+
+/* ---------- missing tank sizes ---------- */
+// What trucks like this one have. First the same VIN series, then the same model and year. Only a hint for the person
+// who fills in the form: it is offered when at least 9 in 10 of them agree, and never used by itself.
+function likely(t) {
+  const known = state.trucks.filter((x) => x.tankL && x.model === t.model && x.year === t.year), series = (v) => (v?.length === 17 ? v.slice(0, 8) + v.slice(9, 13) : null);
+  const mine = known.filter((x) => series(x.vin) && series(x.vin) === series(t.vin)), group = mine.length > 1 ? mine : known, sizes = new Map();
+  for (const x of group) sizes.set(galText(x.tankL), (sizes.get(galText(x.tankL)) ?? 0) + 1);
+  const what = group === known ? 'same model and year' : 'same VIN series';
+  const order = [...sizes].sort((a, b) => b[1] - a[1]);
+  return { sure: group.length > 1 && order[0][1] / group.length >= 0.9 ? order[0][0] : null,
+    text: group.length ? `${what}: ${order.map(([g, n]) => `${g} gal in ${n}`).join(', ')}` : 'no similar trucks to compare with' };
+}
+function fillTanks() {
+  const need = state.trucks.filter((t) => !t.tankL), def = state.trucks.filter((t) => t.defL == null), hints = new Map(need.map((t) => [t.id, likely(t)])), sure = need.filter((t) => hints.get(t.id).sure);
+  openEditor('Missing tank sizes', `
+    ${need.length ? `<p class="sub">Enter the diesel tank in gallons, both tanks together. You can leave some empty and come back later. Charges are counted from these sizes, so check them against the truck.</p>
+    ${sure.length ? `<button type="button" id="use-hints">Fill in ${sure.length} from similar trucks</button>` : ''}
+    <div class="sizes">${need.map((t) => `<label><span><b>${esc(title(t))}</b> <span class="sub">${esc([t.company, nameOf(t)].filter(Boolean).join(', '))}<br>${esc(hints.get(t.id).text)}</span></span>
+      <input name="${esc(t.id)}" type="number" min="5" max="1000" step="any" inputmode="decimal" aria-label="Diesel tank of ${esc(title(t))}, gallons"></label>`).join('')}</div>` : ''}
+    ${def.length ? `<label>DEF tank for all ${def.length} trucks without one, gallons <input name="def" type="number" min="1" max="100" step="any" inputmode="decimal" placeholder="Leave empty if they differ"></label>` : ''}`, 'Save', async (f) => {
+    const d = f.def ? num(f.def.value) : null, list = state.trucks.map((t) => ({ plate: t.plate, vin: t.vin, tankL: !t.tankL && f[t.id]?.value ? Number(f[t.id].value) * 3.785412 : null, defL: d && t.defL == null ? d * 3.785412 : null })).filter((x) => x.tankL || x.defL);
+    if (!list.length) throw new Error('Enter at least one size.');
+    const r = await api('POST', '/api/trucks/import', { trucks: list });
+    toastOk(`${many(r.changed.length)} updated.`);
+    if (selected) select(selected);
+  });
+  if ($('use-hints')) $('use-hints').onclick = () => { for (const t of sure) { const i = box.querySelector(`[name="${CSS.escape(t.id)}"]`); if (!i.value) { i.value = hints.get(t.id).sure; i.classList.add('hinted'); } } };
+}
+$('fill-tanks').onclick = fillTanks;

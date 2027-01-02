@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Fleet } from './lib/fleet.js';
-import { mergeTrucks } from './lib/store.js';
+import { mergeDrivers, mergeTrucks } from './lib/store.js';
 import { Prices } from './lib/prices.js';
 import { quote } from './lib/charge.js';
 import { DEFAULTS, Store, emptyState, checkZone, checkService, checkSettings, checkTruck, checkDriver } from './lib/store.js';
@@ -198,6 +198,17 @@ async function editFleet(method, path, req) {
       await persist(); broadcast();
     }
     return [200, { added: m.add.length, changed: m.change.map((x) => ({ plate: x.clean.plate, diff: x.diff })), same: m.same, missing: m.missing }];
+  }
+  if (method === 'POST' && path === '/api/drivers/import') {
+    const s = store.state, b = await body(req, 500_000).catch(() => null), m = mergeDrivers(b?.drivers, s.drivers);
+    if (typeof m === 'string') return [400, { error: m }];
+    if (s.drivers.length + m.add.length > 1000) return [400, { error: 'too many; remove some first' }];
+    if (!b.preview) {
+      for (const x of m.change) fleet.changeDriver(x.id, x.clean);
+      for (const x of m.add) fleet.addDriver({ id: `d${s.nextId++}`, ...x });
+      await persist(); broadcast();
+    }
+    return [200, { added: m.add.length, changed: m.change.map((x) => x.clean.name), same: m.same, missing: m.missing }];
   }
   const [, kind, id] = path.match(/^\/api\/(trucks|drivers)(?:\/(\w+))?$/) ?? [];
   if (!kind) return null;

@@ -99,6 +99,8 @@ function drawList() {
   const company = $('company').value, mine = state.trucks.filter((t) => company === '*' || (t.company || '') === company);
   if (filter === 'notank' && !mine.some(NOTANK.notank[1])) filter = 'all';
   $('f-notank').hidden = !mine.some(NOTANK.notank[1]);
+  const gaps = state.trucks.filter((t) => !t.tankL).length, def = state.trucks.filter((t) => t.defL == null).length;
+  $('fill-tanks').hidden = !gaps && !def; set($('fill-tanks'), gaps ? `Enter missing tank sizes (${gaps})` : `Enter DEF tank sizes (${def})`);
   for (const [k, [name, fn]] of Object.entries(FILTERS)) {
     set($(`f-${k}`), `${name} ${mine.filter(fn).length}`);
     $(`f-${k}`).setAttribute('aria-pressed', k === filter);
